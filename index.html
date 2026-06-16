@@ -112,9 +112,20 @@
         @media print {
             .no-print { display: none !important; }
             .print-show { display: block !important; }
+            
+            /* 全局列印字體放大 */
+            body { font-size: 14pt !important; }
+            h1#page-title { font-size: 24pt !important; }
+
             table { width: 100% !important; border-collapse: collapse !important; }
-            /* 加深列印邊框顏色為 Slate-500 (#64748b) */
-            th, td { border: 2px solid #64748b !important; padding: 10px !important; text-align: left !important; color: #0f172a !important; }
+            /* 加深列印邊框顏色為 Slate-500 (#64748b)，並放大字體與行高 */
+            th, td { border: 2px solid #64748b !important; padding: 12px 10px !important; text-align: left !important; color: #0f172a !important; font-size: 14pt !important; line-height: 1.5 !important; }
+            th { font-size: 15pt !important; font-weight: bold !important; }
+            
+            /* 放大印出來的實體核取方塊與文字 */
+            .print\:flex { font-size: 14pt !important; }
+            .print\:flex .w-5.h-5 { width: 24px !important; height: 24px !important; }
+
             thead { display: table-header-group !important; }
             th:last-child, td:last-child { display: none !important; }
 
@@ -127,10 +138,14 @@
             .gantt-bar { -webkit-print-color-adjust: exact; box-shadow: none !important; }
             .gantt-row.is-parent-row { background-color: #cbd5e1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             
-            /* 讓周計畫排程的列印邊框變細 (0.5pt) */
+            /* 讓周計畫排程的列印邊框變細 (0.5pt)，並適度放大字體 */
             .gantt-row, .gantt-cell-border, .gantt-timeline-cell, .sticky-left, .sticky-header, .sticky-corner, .gantt-timeline-row { border-color: #64748b !important; border-width: 0.5pt !important; }
             .gantt-timeline-cell { border-right-color: #64748b !important; border-right-style: dashed !important; border-right-width: 0.5pt !important; }
             .gantt-row { border-bottom: 0.5pt solid #64748b !important; }
+            
+            .sticky-corner div, .sticky-header div { font-size: 12pt !important; }
+            .gantt-row .text-sm, .gantt-row .text-xs, .gantt-row .text-base { font-size: 12pt !important; }
+            .gantt-row.is-parent-row .text-sm { font-size: 16pt !important; }
             
             .sticky-left, .sticky-header, .sticky-corner { position: static !important; box-shadow: none !important; }
             textarea::placeholder, input::placeholder { color: transparent !important; }
@@ -144,7 +159,7 @@
                 align-items: flex-end;
                 position: fixed; 
                 bottom: 0; left: 0; right: 0; 
-                font-size: 14px; 
+                font-size: 14pt; 
                 color: #0f172a; 
                 background: white; 
                 z-index: 1000; 
@@ -242,7 +257,7 @@
     <!-- 列印專屬頁尾 (螢幕隱藏，列印時顯示) -->
     <div id="print-footer" class="hidden">
         <div>表單列印時間：<span id="print-time-span"></span></div>
-        <div class="text-base font-bold">簽名/簽收：______________________</div>
+        <div class="text-base font-bold" style="font-size:16pt;">簽名/簽收：______________________</div>
     </div>
 
     <script type="module">
@@ -316,8 +331,8 @@
                     { k: 'date', l: '日期', w: '110px' }, 
                     { k: 'matter', l: '事項內容', w: 'auto' }, 
                     { k: 'personnel', l: '相關人員', w: '130px' },
-                    { k: 'expectedDate', l: '預計完成', w: '110px' }, // 新增預計完成欄位
-                    { k: 'note', l: '備註', w: '160px', render: r => `<div class="whitespace-pre-wrap break-words text-sm text-slate-500">${r.note || ''}</div>` }, // 新增備註欄位
+                    { k: 'expectedDate', l: '預計完成', w: '110px' }, 
+                    { k: 'note', l: '備註', w: '160px', render: r => `<div class="whitespace-pre-wrap break-words text-sm text-slate-500">${r.note || ''}</div>` },
                     { k: 'actions', l: '操作', type: 'actions', w: '220px' } 
                 ],
                 feedback: [
@@ -524,7 +539,7 @@
                             <thead class="bg-slate-200"><tr>${cols.map(c => `<th class="px-6 py-4 text-left text-sm font-bold text-slate-700 uppercase tracking-wider">${c.l}</th>`).join('')}</tr></thead>
                             <tbody class="divide-y divide-slate-100 bg-white">
                                 ${items.map(item => {
-                                    // 判斷是否為已完成/結案狀態，若是則將該行變灰且沉底
+                                    // 判斷是否為已完成/結案狀態，若是則將該行變灰且沉底，列印時隱藏
                                     const isDone = item.completed || item.closed || item.status === '已結案';
                                     return `
                                     <tr class="hover:bg-slate-50 transition-colors group ${isDone ? 'opacity-50 bg-slate-50/50 grayscale print:hidden' : ''}">
@@ -923,17 +938,8 @@
                     edit: (type, id) => this.openEditModal(type, id),
                     toGantt: async (eventId) => {
                         const event = this.data.find(i => i.id === eventId);
-                        const duration = 3; // 預設 3 天
-                        await db.add({ 
-                            type: 'gantt', 
-                            name: `[事件] ${event.matter}`, 
-                            assignee: event.personnel, 
-                            start: event.date, 
-                            duration, 
-                            progress: 0, 
-                            order: 99,
-                            note: event.note || '' // 將事件的備註一併帶入排程
-                        });
+                        const duration = 3; 
+                        await db.add({ type: 'gantt', name: `[事件] ${event.matter}`, assignee: event.personnel, start: event.date, duration, progress: 0, order: 99, note: event.note || '' });
                         this.switchTab('gantt');
                     },
                     updateNote: async (id, note) => { try { await db.update(id, { note }); } catch(e) { utils.toast('備註更新失敗', '❌'); } },
@@ -1018,7 +1024,7 @@
             },
             switchTab(tab) {
                 this.currentTab = tab;
-                document.body.setAttribute('data-print-tab', tab); // 新增這行，控制列印時的排版
+                document.body.setAttribute('data-print-tab', tab); 
                 document.querySelectorAll('.nav-btn').forEach(b => { b.classList.remove('bg-slate-800', 'text-white', 'shadow-lg'); b.classList.add('text-slate-300', 'hover:bg-slate-800', 'hover:text-white'); });
                 const activeBtn = utils.$(`button[data-tab="${tab}"]`);
                 activeBtn.classList.add('bg-slate-800', 'text-white', 'shadow-lg'); activeBtn.classList.remove('text-slate-300');
