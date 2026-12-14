@@ -19,6 +19,10 @@
             }
         }
     </script>
+    <!-- 動態注入列印頁面方向 (@page) -->
+    <style id="dynamic-print-page-style">
+        @page { size: A4 landscape; margin: 8mm; }
+    </style>
     <style>
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
@@ -26,9 +30,10 @@
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         
         :root {
-            --name-width: 260px;
-            --grid-cols: 700px;
+            --name-width: 280px;
+            --grid-cols: 720px;
             --timeline-width: 1200px;
+            --print-gantt-zoom: 1;
         }
 
         .gantt-container { overflow: auto; height: 100%; position: relative; background-color: #f8fafc; }
@@ -119,34 +124,107 @@
         .inline-note-textarea { resize: none; overflow-y: auto; line-height: 1.4; height: 24px; min-height: 24px; }
         .inline-note-textarea:focus { height: auto; max-height: 40px; position: absolute; z-index: 60; width: calc(100% - 100px); background-color: white; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
 
-        #print-footer { display: none; }
+        #print-footer, #gantt-print-banner { display: none; }
+
         @media print {
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
             .no-print { display: none !important; }
             .print-show { display: block !important; }
-            body { font-size: 14pt !important; }
-            h1#page-title { font-size: 24pt !important; }
 
-            body, main, #app-container, .view-section { height: auto !important; overflow: visible !important; display: block !important; position: static !important; width: auto !important; }
+            html, body {
+                height: auto !important;
+                overflow: visible !important;
+                background: white !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            body, main, #app-container, .view-section {
+                height: auto !important;
+                overflow: visible !important;
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                max-width: none !important;
+                background: white !important;
+            }
             .view-section.hidden { display: none !important; }
-            #view-gantt > div { height: auto !important; overflow: visible !important; display: block !important; border: none !important; box-shadow: none !important; }
-            .gantt-container { overflow: visible !important; height: auto !important; display: block !important; }
-            .gantt-grid-layout { display: grid !important; min-width: 0 !important; }
 
-            .gantt-bar { -webkit-print-color-adjust: exact; box-shadow: none !important; }
-            .gantt-row.is-parent-row { background-color: #cbd5e1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            /* ===== 周計畫排程：單頁 A4 橫式自動縮放排版 ===== */
+            body[data-print-tab="gantt"] #gantt-print-banner {
+                display: flex !important;
+                justify-content: space-between;
+                align-items: flex-end;
+                padding: 0 2px 8px 2px;
+                margin-bottom: 6px;
+                border-bottom: 2px solid #334155;
+                color: #0f172a;
+            }
+
+            body[data-print-tab="gantt"] #view-gantt > div {
+                height: auto !important;
+                overflow: visible !important;
+                display: block !important;
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+
+            body[data-print-tab="gantt"] .gantt-container {
+                overflow: visible !important;
+                height: auto !important;
+                display: block !important;
+                background: white !important;
+            }
+
+            body[data-print-tab="gantt"] .gantt-grid-layout {
+                display: grid !important;
+                width: calc(var(--grid-cols) + var(--timeline-width)) !important;
+                min-width: calc(var(--grid-cols) + var(--timeline-width)) !important;
+                zoom: var(--print-gantt-zoom, 0.56);
+                border-top: 1px solid #64748b !important;
+                border-left: 1px solid #64748b !important;
+            }
+
+            body[data-print-tab="gantt"] .gantt-row,
+            body[data-print-tab="gantt"] .gantt-timeline-row {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+
+            .gantt-bar { box-shadow: none !important; }
+            .gantt-row.is-parent-row { background-color: #e2e8f0 !important; }
             
-            .gantt-row, .gantt-cell-border, .gantt-timeline-cell, .sticky-left, .sticky-header, .sticky-corner, .gantt-timeline-row { border-color: #64748b !important; border-width: 0.5pt !important; }
-            .gantt-timeline-cell { border-right-color: #64748b !important; border-right-style: dashed !important; border-right-width: 0.5pt !important; }
-            .gantt-row { border-bottom: 0.5pt solid #64748b !important; }
-            
-            .sticky-corner div, .sticky-header div { font-size: 12pt !important; }
-            .gantt-row .text-sm, .gantt-row .text-xs, .gantt-row .text-base { font-size: 12pt !important; }
-            .gantt-row.is-parent-row .text-sm { font-size: 16pt !important; }
-            
-            .sticky-left, .sticky-header, .sticky-corner { position: static !important; box-shadow: none !important; }
+            .gantt-row, .gantt-cell-border, .gantt-timeline-cell, .sticky-left, .sticky-header, .sticky-corner, .gantt-timeline-row {
+                border-color: #64748b !important;
+                border-width: 1px !important;
+            }
+            .gantt-timeline-cell {
+                border-right-color: #94a3b8 !important;
+                border-right-style: dashed !important;
+            }
+            .gantt-row, .gantt-timeline-row {
+                border-bottom: 1px solid #64748b !important;
+            }
+            .gantt-timeline-row {
+                border-right: 1px solid #64748b !important;
+            }
+
+            .sticky-left, .sticky-header, .sticky-corner {
+                position: static !important;
+                box-shadow: none !important;
+            }
+            .sticky-corner, .sticky-header {
+                background-color: #e2e8f0 !important;
+            }
+
             textarea::placeholder, input::placeholder { color: transparent !important; }
             input, textarea.inline-note-textarea { background-color: transparent !important; border: none !important; box-shadow: none !important; }
-            
+
+            /* ===== 備忘錄分頁列印頁尾 ===== */
             body:not([data-print-tab="gantt"]) { padding-bottom: 60px !important; }
             body:not([data-print-tab="gantt"]) #print-footer { 
                 display: flex !important; 
@@ -154,11 +232,11 @@
                 align-items: flex-end;
                 position: fixed; 
                 bottom: 0; left: 0; right: 0; 
-                font-size: 14pt; 
+                font-size: 13pt; 
                 color: #0f172a; 
                 background: white; 
                 z-index: 1000; 
-                padding: 12px 32px; 
+                padding: 10px 24px; 
                 border-top: 2px solid #475569; 
             }
         }
@@ -212,8 +290,8 @@
                 </h1>
             </div>
             <div class="flex gap-3 items-center">
-                <button onclick="window.print()" class="flex items-center gap-1.5 bg-slate-100 text-slate-700 px-4 py-2 rounded-lg text-sm hover:bg-slate-200 transition-colors shadow-sm font-bold border border-slate-200" title="列印當前頁面">
-                    <i class="ph-bold ph-printer text-lg"></i> 列印
+                <button onclick="window.app.printCurrentView()" class="flex items-center gap-1.5 bg-slate-100 text-slate-700 px-4 py-2 rounded-lg text-sm hover:bg-slate-200 transition-colors shadow-sm font-bold border border-slate-200" title="自動縮放為單頁 A4 橫式列印">
+                    <i class="ph-bold ph-printer text-lg"></i> 列印 (A4橫式)
                 </button>
                 <div class="h-6 w-px bg-slate-200 mx-1"></div>
                 <div id="header-actions"></div>
@@ -225,6 +303,17 @@
                 <div class="flex flex-col items-center">
                     <div class="animate-spin rounded-full h-12 w-12 border-[4px] border-indigo-100 border-t-indigo-600 mb-4"></div>
                     <div class="text-slate-600 font-medium tracking-wide text-base">正在同步雲端資料...</div>
+                </div>
+            </div>
+
+            <!-- 周計畫排程列印專屬標題列 -->
+            <div id="gantt-print-banner" class="hidden">
+                <div class="flex items-center gap-3">
+                    <span class="text-xl font-bold tracking-wide">🏭 工廠周計畫排程表</span>
+                    <span id="gantt-print-filter-badge" class="text-xs font-bold px-2 py-0.5 bg-slate-200 rounded text-slate-700"></span>
+                </div>
+                <div class="text-xs font-mono text-slate-600">
+                    列印時間：<span id="gantt-print-time"></span> ｜ 確認簽核：________________
                 </div>
             </div>
 
@@ -246,14 +335,14 @@
         </div>
     </div>
 
-    <div id="toast" class="fixed bottom-6 right-6 bg-slate-900 text-white px-6 py-4 rounded-lg shadow-lg transform translate-y-32 transition-transform duration-300 z-[100] flex items-center gap-3 border border-slate-700">
+    <div id="toast" class="fixed bottom-6 right-6 bg-slate-900 text-white px-6 py-4 rounded-lg shadow-lg transform translate-y-32 transition-transform duration-300 z-[100] flex items-center gap-3 border border-slate-700 no-print">
         <span id="toast-icon" class="text-2xl">✅</span>
         <span id="toast-msg" class="font-medium text-base">Notification</span>
     </div>
 
     <div id="print-footer" class="hidden">
         <div>表單列印時間：<span id="print-time-span"></span></div>
-        <div class="text-base font-bold" style="font-size:16pt;">簽名/簽收：______________________</div>
+        <div class="text-base font-bold" style="font-size:15pt;">簽名/簽收：______________________</div>
     </div>
 
     <script type="module">
@@ -266,13 +355,13 @@
             appId: "sunyu-check"
         };
 
-        // 標準機台排程範本定義 (offsetBeforeDelivery: 距離交期前幾個工作天結束；duration: 該階段工期工作天)
+        // 預設負責人統一設為「設計」
         const MACHINE_TEMPLATES = {
             standard11: {
                 label: '標準機台製程 (11步驟完整版)',
                 steps: [
-                    { name: '01. 機構設計與3D建模', assignee: '威爾', duration: 6, offsetEnd: 26, note: '確認機構干涉與規格' },
-                    { name: '02. BOM表與發包工程圖', assignee: '威爾', duration: 3, offsetEnd: 23, note: '匯出DXF/工程圖發包' },
+                    { name: '01. 機構設計與3D建模', assignee: '設計', duration: 6, offsetEnd: 26, note: '確認機構干涉與規格' },
+                    { name: '02. BOM表與發包工程圖', assignee: '設計', duration: 3, offsetEnd: 23, note: '匯出DXF/工程圖發包' },
                     { name: '03. 加工件外包製作', assignee: '採購', duration: 8, offsetEnd: 15, note: 'CNC/雷射/鈑金加工' },
                     { name: '04. 標準件與市購品採購', assignee: '採購', duration: 7, offsetEnd: 16, note: '氣缸/滑軌/伺服馬達' },
                     { name: '05. 表面處理與烤漆電鍍', assignee: '採購', duration: 3, offsetEnd: 12, note: '陽極/染黑/機架烤漆' },
@@ -280,19 +369,19 @@
                     { name: '07. 氣壓管路與感測配線', assignee: '現場', duration: 3, offsetEnd: 5, note: '電磁閥/氣缸/Sensor' },
                     { name: '08. 電控配盤與動力接線', assignee: '啟芳', duration: 4, offsetEnd: 6, note: '電控箱配線與I/O測試' },
                     { name: '09. PLC與人機程式撰寫調試', assignee: '俊銘', duration: 4, offsetEnd: 3, note: '自動循環與異常警報' },
-                    { name: '10. 廠內空跑與帶料試車(FAT)', assignee: '威爾', duration: 3, offsetEnd: 1, note: '節拍CT驗證與穩定度測試' },
+                    { name: '10. 廠內空跑與帶料試車(FAT)', assignee: '設計', duration: 3, offsetEnd: 1, note: '節拍CT驗證與穩定度測試' },
                     { name: '11. 出貨前檢驗與防鏽包裝', assignee: '現場', duration: 1, offsetEnd: 0, note: '配件清點/說明書/封膜' }
                 ]
             },
             compact6: {
                 label: '精簡專案階段 (6大階段版)',
                 steps: [
-                    { name: '1. 機械設計與出圖', assignee: '威爾', duration: 7, offsetEnd: 20, note: '3D設計/BOM/發包圖' },
+                    { name: '1. 機械設計與出圖', assignee: '設計', duration: 7, offsetEnd: 20, note: '3D設計/BOM/發包圖' },
                     { name: '2. 外包加工與表面處理', assignee: '採購', duration: 9, offsetEnd: 11, note: '加工件追蹤與表面處理' },
                     { name: '3. 標準件採購進料', assignee: '採購', duration: 7, offsetEnd: 12, note: '市購元件齊料確認' },
                     { name: '4. 電控配盤與PLC程式', assignee: '啟芳', duration: 6, offsetEnd: 5, note: '配盤/通訊/程式調試' },
                     { name: '5. 機構組裝與氣壓配線', assignee: '現場', duration: 7, offsetEnd: 4, note: '總裝配與空壓管路' },
-                    { name: '6. 廠內試車(FAT)與出貨檢驗', assignee: '威爾', duration: 4, offsetEnd: 0, note: '試車調整與包裝出貨' }
+                    { name: '6. 廠內試車(FAT)與出貨檢驗', assignee: '設計', duration: 4, offsetEnd: 0, note: '試車調整與包裝出貨' }
                 ]
             }
         };
@@ -307,6 +396,17 @@
                 t.classList.remove('translate-y-32');
                 setTimeout(() => t.classList.add('translate-y-32'), 3000);
             },
+            // 依字形精準量測文字實際像素寬度
+            measureTextWidth: (() => {
+                let canvas = null;
+                return (text, font = '700 14px "Noto Sans TC", sans-serif') => {
+                    if (!text) return 0;
+                    if (!canvas) canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    ctx.font = font;
+                    return Math.ceil(ctx.measureText(text).width);
+                };
+            })(),
             addWorkingDays: (startDateStr, days) => {
                 if (!startDateStr || !days) return '-';
                 let current = new Date(startDateStr);
@@ -318,11 +418,9 @@
                 }
                 return current.toISOString().split('T')[0];
             },
-            // 往前推算工作天（跳過週六日）
             subWorkingDays: (dateStr, days) => {
                 if (!dateStr) return utils.date();
                 let current = new Date(dateStr);
-                // 若基準日落在週末，先退回最近的週五
                 while (current.getDay() === 0 || current.getDay() === 6) {
                     current.setDate(current.getDate() - 1);
                 }
@@ -535,14 +633,48 @@
         };
         window.modal = modal;
 
-        window.addEventListener('beforeprint', () => {
+        // 列印前動態計算單頁 A4 橫式最佳縮放比例與頁尾時間
+        function preparePrintScale() {
             const now = new Date();
             const timeString = now.toLocaleString('zh-TW', { 
                 year: 'numeric', month: '2-digit', day: '2-digit', 
-                hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false 
+                hour: '2-digit', minute: '2-digit', hour12: false 
             });
+
             const printSpan = document.getElementById('print-time-span');
-            if(printSpan) printSpan.textContent = timeString;
+            if (printSpan) printSpan.textContent = timeString;
+
+            const ganttTimeSpan = document.getElementById('gantt-print-time');
+            if (ganttTimeSpan) ganttTimeSpan.textContent = timeString;
+
+            const pageStyleEl = document.getElementById('dynamic-print-page-style');
+            const currentTab = window.app ? window.app.currentTab : 'gantt';
+
+            if (currentTab === 'gantt') {
+                if (pageStyleEl) pageStyleEl.textContent = '@page { size: A4 landscape; margin: 7mm; }';
+
+                const filterBadge = document.getElementById('gantt-print-filter-badge');
+                if (filterBadge && window.app) {
+                    const who = window.app.gantt.filterAssignee ? `負責人員：${window.app.gantt.filterAssignee}` : '全部人員總覽';
+                    filterBadge.textContent = who;
+                }
+
+                const gridEl = document.querySelector('#view-gantt .gantt-grid-layout');
+                if (gridEl) {
+                    const totalContentWidth = gridEl.scrollWidth || gridEl.offsetWidth || 1900;
+                    const a4LandscapePrintablePx = 1055;
+                    const computedZoom = Math.min(1, Math.max(0.35, Number((a4LandscapePrintablePx / totalContentWidth).toFixed(4))));
+                    document.documentElement.style.setProperty('--print-gantt-zoom', computedZoom.toString());
+                }
+            } else {
+                if (pageStyleEl) pageStyleEl.textContent = '@page { size: A4 portrait; margin: 12mm; }';
+                document.documentElement.style.setProperty('--print-gantt-zoom', '1');
+            }
+        }
+
+        window.addEventListener('beforeprint', preparePrintScale);
+        window.addEventListener('afterprint', () => {
+            document.documentElement.style.setProperty('--print-gantt-zoom', '1');
         });
 
         const renderer = {
@@ -657,12 +789,39 @@
                 this.hideCompleted = false;
                 this.hideWeekends = false; 
                 this.showProgressCol = true;
-                this.nameColWidth = 260; 
+                this.nameColWidth = 280; 
+                this.hasManualResize = false; // 記錄使用者是否手動調整過欄寬
                 this.isResizing = false;
                 this.collapsedRows = new Set(); 
                 this.draggedId = null;
                 this.dragOverId = null;
                 this.dragPosition = null; 
+            }
+            // 依任務名稱字形與層級縮排自動計算最佳欄寬
+            autoFitNameColumn(displayTasks) {
+                if (this.hasManualResize) return;
+                if (!displayTasks || !displayTasks.length) {
+                    this.nameColWidth = 260;
+                    return;
+                }
+
+                let maxNeededWidth = 240;
+                displayTasks.forEach(t => {
+                    const font = t.isSummary
+                        ? '700 16px "Noto Sans TC", sans-serif'
+                        : '700 14px "Noto Sans TC", sans-serif';
+                    const textPx = utils.measureTextWidth(t.name || '', font);
+                    const indentPx = (t.level || 0) * 18;
+                    const arrowAndIconsPx = 28 + 26 + (t.suspended ? 22 : 0); // 展開箭頭 + 日曆按鈕 + 暫緩圖示
+                    const noteReservePx = 88; // 預留行內「新增備註」輸入框與邊距空間
+                    const totalRowNeeded = indentPx + arrowAndIconsPx + textPx + noteReservePx;
+                    if (totalRowNeeded > maxNeededWidth) {
+                        maxNeededWidth = totalRowNeeded;
+                    }
+                });
+
+                // 限制在 240px ~ 520px 之間，既能完整呈現文字字形，也不會過度擠壓右側甘特圖
+                this.nameColWidth = Math.min(520, Math.max(240, maxNeededWidth));
             }
             setView(mode, val) {
                 if (mode === 'date' && val) {
@@ -697,7 +856,10 @@
             }
             startResize(e) {
                 e.preventDefault(); e.stopPropagation();
-                this.isResizing = true; this.startX = e.pageX; this.startWidth = this.nameColWidth;
+                this.isResizing = true;
+                this.hasManualResize = true;
+                this.startX = e.pageX;
+                this.startWidth = this.nameColWidth;
                 document.body.style.cursor = 'col-resize';
                 const moveHandler = (e) => {
                     if (!this.isResizing) return;
@@ -811,6 +973,10 @@
                 const assignees = [...new Set(allTasks.map(t => t.assignee).filter(Boolean))].sort();
                 let filteredTasks = this.filterAssignee ? allTasks.filter(t => t.assignee === this.filterAssignee) : [...allTasks];
                 const displayTasks = this.processTasks(filteredTasks);
+
+                // 依當前任務名稱字形自動計算最適欄寬
+                this.autoFitNameColumn(displayTasks);
+
                 const today = new Date(), viewStart = new Date(this.viewStart);
                 
                 let headerTimeline = '';
@@ -874,15 +1040,15 @@
                             <div class="px-2 text-sm text-center font-bold text-slate-400 h-full flex items-center justify-center gantt-cell-border draggable-handle cursor-grab"><i class="ph-bold ph-dots-six-vertical text-lg"></i></div>
                             <div class="px-2 gantt-cell-border flex items-center h-full overflow-hidden relative group/namecol">
                                 <div style="width:${t.level * 18}px" class="flex-shrink-0"></div>
-                                ${t.isSummary ? `<div onclick="window.app.gantt.toggleCollapse('${t.id}')" class="collapse-arrow mr-1 ${this.collapsedRows.has(t.id)?'collapsed':''}"><i class="ph-bold ph-caret-down text-slate-500"></i></div>` : '<div class="w-6"></div>'}
-                                <div class="truncate shrink cursor-pointer hover:text-indigo-600 transition-colors py-2" style="max-width: 50%;" onclick="window.app.handlers.edit('gantt', '${t.id}')" title="${t.name}">
+                                ${t.isSummary ? `<div onclick="window.app.gantt.toggleCollapse('${t.id}')" class="collapse-arrow mr-1 flex-shrink-0 ${this.collapsedRows.has(t.id)?'collapsed':''}"><i class="ph-bold ph-caret-down text-slate-500"></i></div>` : '<div class="w-6 flex-shrink-0"></div>'}
+                                <div class="truncate shrink-0 cursor-pointer hover:text-indigo-600 transition-colors py-2" style="max-width: 72%;" onclick="window.app.handlers.edit('gantt', '${t.id}')" title="${t.name}">
                                     <span class="${t.isSummary ? 'text-slate-900' : 'text-slate-600 font-medium'} text-sm font-bold">${t.name}</span>
                                 </div>
-                                <textarea class="flex-1 w-0 min-w-[30px] mx-2 text-[13px] bg-transparent border border-transparent hover:bg-slate-100 hover:border-slate-200 focus:bg-white focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 rounded px-1.5 py-0.5 outline-none text-slate-600 placeholder:text-slate-300 transition-all z-20 inline-note-textarea print:hidden" placeholder="新增備註" onclick="event.stopPropagation();" onchange="window.app.handlers.updateNote('${t.id}', this.value)" onkeydown="if(event.key === 'Escape') this.blur();">${t.note || ''}</textarea>
-                                <div class="hidden print:block flex-1 w-0 min-w-[30px] mx-2 text-[13px] text-slate-700 py-1 whitespace-pre-wrap break-words">${t.note || ''}</div>
+                                <textarea class="flex-1 w-0 min-w-[36px] mx-2 text-[13px] bg-transparent border border-transparent hover:bg-slate-100 hover:border-slate-200 focus:bg-white focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 rounded px-1.5 py-0.5 outline-none text-slate-600 placeholder:text-slate-300 transition-all z-20 inline-note-textarea print:hidden" placeholder="備註" onclick="event.stopPropagation();" onchange="window.app.handlers.updateNote('${t.id}', this.value)" onkeydown="if(event.key === 'Escape') this.blur();">${t.note || ''}</textarea>
+                                <div class="hidden print:block flex-1 w-0 min-w-[30px] mx-2 text-[12px] text-slate-700 py-1 whitespace-pre-wrap break-words">${t.note || ''}</div>
                                 <button onclick="event.stopPropagation(); window.app.handlers.addToCalendar('${t.id}', 'gantt')" class="text-indigo-500 hover:text-indigo-700 z-20 transition-colors flex-shrink-0 print:hidden" title="加入 Google 行事曆（含定位連結）"><i class="ph-bold ph-calendar-plus text-lg"></i></button>
                                 ${t.suspended ? '<i class="ph-fill ph-pause-circle text-red-500 ml-1 text-lg flex-shrink-0"></i>' : ''}
-                                <div class="col-resizer" onmousedown="window.app.gantt.startResize(event)"></div>
+                                <div class="col-resizer" onmousedown="window.app.gantt.startResize(event)" title="拖曳調整欄寬（雙擊恢復自動字形寬度）" ondblclick="window.app.gantt.hasManualResize=false; window.app.render();"></div>
                             </div>
                             <div class="px-1 text-sm text-center gantt-cell-border text-slate-600 h-full flex items-center justify-center font-mono relative group/cell">
                                 ${t.suspended ? '-' : (t.isSummary ? t.start.slice(5) : `<div class="w-full h-full flex items-center justify-center cursor-pointer hover:bg-slate-100 transition-colors rounded px-1 absolute inset-0 z-10 print:static" onclick="event.stopPropagation(); this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.focus();" title="點擊修改日期">${t.start.slice(5)}</div><input type="date" class="hidden w-full h-full bg-white border border-indigo-400 focus:ring-1 focus:ring-indigo-400 outline-none text-xs rounded z-20 print:hidden text-center" value="${t.start}" onclick="event.stopPropagation();" onblur="window.app.handlers.updateField('${t.id}', 'start', this.value)" onkeydown="if(event.key === 'Enter') this.blur(); if(event.key === 'Escape') { this.classList.add('hidden'); this.previousElementSibling.classList.remove('hidden'); }">`)}
@@ -954,7 +1120,7 @@
                             <div class="gantt-grid-layout">
                                 <div class="sticky-corner h-14 grid divide-x divide-slate-200 bg-slate-50 z-40 border-b border-slate-200" style="grid-template-columns: ${gridTemplate};">
                                     <div class="flex items-center justify-center text-sm font-bold text-slate-700">WBS</div>
-                                    <div class="flex items-center justify-center text-sm font-bold text-slate-700 header-cell-resizable relative">任務名稱<div class="col-resizer" onmousedown="window.app.gantt.startResize(event)"></div></div>
+                                    <div class="flex items-center justify-center text-sm font-bold text-slate-700 header-cell-resizable relative">任務名稱<div class="col-resizer" onmousedown="window.app.gantt.startResize(event)" ondblclick="window.app.gantt.hasManualResize=false; window.app.render();" title="拖曳調整欄寬（雙擊恢復自動字形寬度）"></div></div>
                                     <div class="flex items-center justify-center text-sm font-bold text-slate-700">開始</div>
                                     <div class="flex items-center justify-center text-sm font-bold text-slate-700">結束</div>
                                     <div class="flex items-center justify-center text-sm font-bold text-slate-700">天數</div>
@@ -1048,7 +1214,7 @@
                             type: 'gantt',
                             name: payload.name || '未命名任務',
                             parentId: payload.parentId === '' ? null : payload.parentId,
-                            assignee: payload.assignee || '',
+                            assignee: payload.assignee || '設計',
                             start: payload.start || utils.date(),
                             duration: parseInt(payload.duration) || 1,
                             progress: 0,
@@ -1117,7 +1283,7 @@
                         const listContainer = document.getElementById('tpl-steps-list');
                         if (!tpl || !listContainer) return;
 
-                        listContainer.innerHTML = tpl.steps.map((step, idx) => {
+                        listContainer.innerHTML = tpl.steps.map((step) => {
                             const endDate = utils.subWorkingDays(deliveryDate, step.offsetEnd);
                             const startDate = utils.subWorkingDays(endDate, Math.max(0, step.duration - 1));
                             return `
@@ -1197,11 +1363,12 @@
                         const existingRoots = this.data.filter(t => t.type === 'gantt' && !t.parentId);
                         const nextOrder = existingRoots.length ? Math.max(...existingRoots.map(r => r.order || 0)) + 1 : 0;
 
+                        // 父任務預設負責人改為「設計」
                         const parentData = {
                             type: 'gantt',
                             name: parentTitle,
                             parentId: null,
-                            assignee: '威爾',
+                            assignee: '設計',
                             start: childrenToCreate[0].start,
                             duration: 1,
                             progress: 0,
@@ -1287,8 +1454,13 @@
                     }
                 };
             },
+            printCurrentView() {
+                preparePrintScale();
+                requestAnimationFrame(() => {
+                    window.print();
+                });
+            },
             openTemplateModal() {
-                // 預設交期為今日往後推 40 天（約 28 個工作天）
                 const defaultDelivery = utils.addDays(utils.date(), 40);
 
                 const bodyHtml = `
@@ -1449,7 +1621,6 @@
                     this.gantt.hideCompleted = false;
                 }
 
-                // 若定位的是父任務，計算出它底下最早的子任務開始日
                 const processed = this.gantt.processTasks(this.data.filter(i => i.type === 'gantt'), true, true).find(t => t.id === taskId) || task;
                 if (processed.start) {
                     const d = new Date(processed.start);
@@ -1545,7 +1716,7 @@
                 const fields = [
                     { label: '排程任務名稱', name: 'name', val: defaultName },
                     { label: '歸屬父任務 (WBS 層級)', name: 'parentId', type: 'select', opts: parentOpts, val: '' },
-                    { label: '負責人', name: 'assignee', val: memo.assignee || '' },
+                    { label: '負責人', name: 'assignee', val: memo.assignee || '設計' },
                     { label: '開始日期', name: 'start', type: 'date', val: memo.targetDate || utils.date() },
                     { label: '預估工期 (工作天)', name: 'duration', type: 'number', val: 2 },
                     { label: '任務備註 (自動帶入原備忘全文)', name: 'note', type: 'textarea', val: memo.content }
@@ -1567,7 +1738,7 @@
                     fields = [
                         { label: '分類標籤', name: 'tag', type: 'select', opts: ['一般備忘', '外包採購', '設計變更', '客戶溝通'], val: item.tag || '一般備忘' },
                         { label: '備忘內容', name: 'content', type: 'textarea', val: item.content, placeholder: '輸入交辦事項、規格提醒或待追蹤細節...' },
-                        { label: '相關人員', name: 'assignee', val: item.assignee || '', placeholder: '例如：啟芳、俊銘、廠商名稱' },
+                        { label: '相關人員', name: 'assignee', val: item.assignee || '', placeholder: '例如：設計、啟芳、俊銘、廠商名稱' },
                         { label: '目標 / 提醒日期', name: 'targetDate', type: 'date', val: item.targetDate || utils.date() }
                     ];
                 } else if (type === 'gantt') {
@@ -1589,7 +1760,8 @@
                         { label: '任務名稱', name: 'name', val: item.name }, 
                         { label: '備註', name: 'note', type: 'textarea', val: item.note }, 
                         { label: '父任務', name: 'parentId', type: 'select', opts: parentOpts, val: item.parentId || '' }, 
-                        { label: '負責人', name: 'assignee', val: item.assignee }, 
+                        // 新增任務時預設負責人為「設計」，編輯既有任務則保留原負責人
+                        { label: '負責人', name: 'assignee', val: id ? (item.assignee || '') : '設計' }, 
                         { label: '開始日期', name: 'start', type: 'date', val: item.start || utils.date() }, 
                         { label: '工期(天)', name: 'duration', type: 'number', val: item.duration || 1 }, 
                         { label: '進度(%)', name: 'progress', type: 'number', val: item.progress || 0 }, 
