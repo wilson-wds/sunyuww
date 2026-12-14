@@ -420,7 +420,6 @@
                     return Math.ceil(ctx.measureText(text).width);
                 };
             })(),
-            // 計算任務到期狀態（以當日零時基準比較日曆天差）
             getDeadlineAlert: (task) => {
                 if (!task || task.suspended || parseInt(task.progress) >= 100 || !task.endDate || task.endDate === '-') {
                     return { status: 'normal', diffDays: null, label: '' };
@@ -547,6 +546,33 @@
                 URL.revokeObjectURL(url);
                 utils.toast(`已成功匯出 ${events.length} 筆排程至 .ics 檔！`, '📅');
                 window.modal.close();
+            },
+            downloadCSV: (headers, rows, filename = '周計畫進度表') => {
+                const escapeCell = (val) => {
+                    const str = val === null || val === undefined ? '' : String(val);
+                    if (str.startsWith('="') && str.endsWith('"')) return str;
+                    if (/[",\r\n]/.test(str)) {
+                        return `"${str.replace(/"/g, '""')}"`;
+                    }
+                    return str;
+                };
+
+                const lines = [
+                    headers.map(escapeCell).join(','),
+                    ...rows.map(row => row.map(escapeCell).join(','))
+                ];
+
+                const csvContent = '\uFEFF' + lines.join('\r\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${filename}_${utils.date()}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                utils.toast(`已匯出 ${rows.length} 筆進度資料 (.csv)`, '📊');
             }
         };
 
@@ -626,13 +652,34 @@
             }
             async update(id, data) { if(!this.user) return; await updateDoc(doc(this.coll, id), data); }
             async del(id) { 
-                if(!this.user) return;
+                if(!this.user) return false;
                 if(confirm('確定要刪除此項目嗎？')) { 
                     await deleteDoc(doc(this.coll, id)); 
                     utils.toast('已刪除', '🗑️'); 
                     return true;
                 }
                 return false;
+            }
+            async batchDelete(ids) {
+                if(!this.user || !ids || !ids.length) return false;
+                const batch = writeBatch(this.db);
+                ids.forEach(itemId => {
+                    batch.delete(doc(this.coll, itemId));
+                });
+                await batch.commit();
+                utils.toast(`已一併刪除共 ${ids.length} 項排程`, '🗑️');
+                return true;
+            }
+            async deleteParentPromoteChildren(parentId, directChildIds) {
+                if(!this.user) return false;
+                const batch = writeBatch(this.db);
+                batch.delete(doc(this.coll, parentId));
+                directChildIds.forEach(childId => {
+                    batch.update(doc(this.coll, childId), { parentId: null });
+                });
+                await batch.commit();
+                utils.toast(`已刪除父任務，並將 ${directChildIds.length} 個子任務提升為頂層任務`, '🗑️');
+                return true;
             }
             async batchUpdateOrders(updates) {
                 if(!this.user) return;
@@ -823,7 +870,7 @@
                 this.hideCompleted = false;
                 this.hideWeekends = false; 
                 this.showProgressCol = true;
-                this.onlyUrgent = false; // 一鍵篩選：僅看延遲與未來3天內即將到期
+                this.onlyUrgent = false;
                 this.nameColWidth = 280; 
                 this.hasManualResize = false;
                 this.isResizing = false;
@@ -831,6 +878,7 @@
                 this.draggedId = null;
                 this.dragOverId = null;
                 this.dragPosition = null; 
+                this.lastRenderedTasks = [];
             }
             autoFitNameColumn(displayTasks) {
                 if (this.hasManualResize) return;
@@ -1003,6 +1051,52 @@
                 roots.sort(sortFn).forEach((root, i) => processNode(root, 0, (i + 1).toString()));
                 return flatList;
             }
+            exportProgressCSV() {
+                const tasks = this.lastRenderedTasks || [];
+                if (!tasks.length) {
+                    utils.toast('目前沒有可匯出的排程資料', '⚠️');
+                    return;
+                }
+
+                const headers = [
+                    'WBS階層',
+                    '任務層級',
+                    '任務名稱',
+                    '開始日期',
+                    '結束日期',
+                    '工期(天)',
+                    '負責人',
+                    '進度(%)',
+                    '狀態預警',
+                    '備註'
+                ];
+
+                const rows = tasks.map(t => {
+                    const indentPrefix = t.level > 0 ? ' '.repeat(t.level) + '└ ' : '';
+                    const levelLabel = t.isSummary || t.level === 0 ? '父任務(專案總覽)' : `第 ${t.level + 1} 層子任務`;
+                    let statusText = '進行中';
+                    if (t.suspended) statusText = '暫緩實施';
+                    else if (parseInt(t.progress) >= 100) statusText = '已完成';
+                    else if (t.alert && t.alert.status === 'overdue') statusText = `⚠ ${t.alert.label}`;
+                    else if (t.alert && t.alert.status === 'due-soon') statusText = `⏰ ${t.alert.label}`;
+
+                    return [
+                        `="${t.wbs}"`,
+                        levelLabel,
+                        `${indentPrefix}${t.name || ''}`,
+                        t.suspended ? '-' : (t.start || ''),
+                        t.suspended ? '-' : (t.endDate || ''),
+                        t.suspended ? 0 : (t.duration || 1),
+                        t.assignee || '',
+                        `${t.progress || 0}%`,
+                        statusText,
+                        t.note || ''
+                    ];
+                });
+
+                const suffix = this.filterAssignee ? `_${this.filterAssignee}` : (this.onlyUrgent ? '_到期預警清單' : '');
+                utils.downloadCSV(headers, rows, `周計畫進度表${suffix}`);
+            }
 
             render(allTasks) {
                 const container = utils.$('#view-gantt');
@@ -1013,7 +1107,6 @@
                 const assignees = [...new Set(allTasks.map(t => t.assignee).filter(Boolean))].sort();
                 let filteredTasks = this.filterAssignee ? allTasks.filter(t => t.assignee === this.filterAssignee) : [...allTasks];
 
-                // 統計目前篩選範圍下的預警數量（含折疊中的子任務）
                 const fullProcessedForStats = this.processTasks(filteredTasks, true, true);
                 let overdueCount = 0;
                 let dueSoonCount = 0;
@@ -1025,7 +1118,6 @@
 
                 let displayTasks = [];
                 if (this.onlyUrgent) {
-                    // 僅看延遲與未來 3 天內到期：保留預警子任務及其所屬上層父任務標頭
                     const urgentIds = new Set();
                     const taskById = new Map(fullProcessedForStats.map(t => [t.id, t]));
                     fullProcessedForStats.forEach(t => {
@@ -1045,6 +1137,7 @@
                     displayTasks = this.processTasks(filteredTasks);
                 }
 
+                this.lastRenderedTasks = displayTasks;
                 this.autoFitNameColumn(displayTasks);
 
                 const today = new Date(), viewStart = new Date(this.viewStart);
@@ -1074,7 +1167,7 @@
                 const gridTemplate = `60px var(--name-width) 90px 90px 60px 80px ${this.showProgressCol ? '70px' : '0px'}`;
                 let rowsHTML = displayTasks.length ? '' : (
                     this.onlyUrgent
-                        ? `<div class="p-16 text-center text-emerald-700 font-bold col-span-2 bg-emerald-50/50 m-4 rounded-lg border-2 border-dashed border-emerald-200 text-lg"><i class="ph-fill ph-check-circle text-5xl mb-2 text-emerald-500"></i><br>太棒了！目前沒有延遲或 3 天內即将到期的任務</div>`
+                        ? `<div class="p-16 text-center text-emerald-700 font-bold col-span-2 bg-emerald-50/50 m-4 rounded-lg border-2 border-dashed border-emerald-200 text-lg"><i class="ph-fill ph-check-circle text-5xl mb-2 text-emerald-500"></i><br>太棒了！目前沒有延遲或 3 天內即將到期的任務</div>`
                         : `<div class="p-16 text-center text-slate-400 font-bold col-span-2 bg-white m-4 rounded-lg border-2 border-dashed border-slate-200 text-lg"><i class="ph ph-calendar-slash text-5xl mb-2"></i><br>目前沒有排程資料</div>`
                 );
 
@@ -1178,8 +1271,8 @@
 
                 container.innerHTML = `
                     <div class="flex flex-col h-full bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-                        <div class="p-3 border-b border-slate-200 bg-white flex flex-wrap gap-2.5 items-center justify-between no-print flex-shrink-0 z-40">
-                            <div class="flex items-center gap-2.5 flex-wrap">
+                        <div class="p-3 border-b border-slate-200 bg-white flex flex-wrap gap-2 items-center justify-between no-print flex-shrink-0 z-40">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <div class="flex items-center gap-1 bg-slate-100 rounded-lg p-1 border border-slate-200">
                                     <button onclick="window.app.gantt.setView('prev')" class="w-8 h-8 flex items-center justify-center text-slate-600 hover:bg-white hover:shadow rounded"><i class="ph-bold ph-caret-left text-lg"></i></button>
                                     <button onclick="window.app.gantt.setView('today')" class="px-3 h-8 text-sm font-bold text-indigo-600 hover:bg-white hover:shadow rounded flex items-center gap-1"><i class="ph-bold ph-calendar text-lg"></i> 今天</button>
@@ -1199,7 +1292,6 @@
                                 </div>
                             </div>
                             <div class="flex items-center gap-2 flex-wrap">
-                                <!-- 一鍵篩選：僅看延遲與即將到期 -->
                                 <button onclick="window.app.gantt.toggleOnlyUrgent()" class="flex items-center gap-1.5 px-3 py-2 text-sm font-bold rounded-md border shadow-sm transition-all ${this.onlyUrgent ? 'bg-rose-600 text-white border-rose-700 ring-2 ring-rose-300' : (urgentTotal > 0 ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100')}" title="篩選已延遲與未來 3 天內即將到期的任務">
                                     <i class="ph-bold ph-warning text-lg ${this.onlyUrgent ? 'text-white' : (overdueCount > 0 ? 'text-rose-600' : 'text-amber-600')}"></i>
                                     <span>僅看延遲與即將到期</span>
@@ -1212,7 +1304,10 @@
                                     <i class="ph-bold ph-magic-wand text-lg"></i> 套用標準機台範本
                                 </button>
                                 <button onclick="window.app.openBatchExportModal()" class="flex items-center gap-1.5 px-3 py-2 text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md shadow-sm transition-colors" title="勾選多個父任務或重要節點，一次產生 .ics 檔匯入 Google 日曆">
-                                    <i class="ph-bold ph-export text-lg"></i> 批次匯出日曆 (.ics)
+                                    <i class="ph-bold ph-calendar-plus text-lg"></i> 批次匯出日曆 (.ics)
+                                </button>
+                                <button onclick="window.app.gantt.exportProgressCSV()" class="flex items-center gap-1.5 px-3 py-2 text-sm font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md shadow-sm transition-colors" title="匯出目前 WBS 階層、起訖日期、負責人、工期與進度百分比為 Excel 相容 CSV 檔">
+                                    <i class="ph-bold ph-file-csv text-lg"></i> 匯出進度表 (.csv)
                                 </button>
                                 <div class="relative">
                                     <select onchange="window.app.gantt.setFilter(this.value)" class="pl-8 pr-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:ring-2 focus:ring-indigo-500 outline-none font-medium text-slate-700 shadow-sm">
@@ -1298,7 +1393,34 @@
                 this.switchTab(this.currentTab);
 
                 this.handlers = {
-                    del: async (id) => { if(await db.del(id)) window.modal.close(); },
+                    del: async (id) => {
+                        const target = this.data.find(i => i.id === id);
+                        if (!target) return;
+
+                        if (target.type === 'gantt') {
+                            const descendants = this.getAllDescendantTasks(id);
+                            if (descendants.length > 0) {
+                                this.openCascadeDeleteModal(target, descendants);
+                                return;
+                            }
+                        }
+
+                        if (await db.del(id)) window.modal.close();
+                    },
+                    executeCascadeDelete: async (parentId) => {
+                        const descendants = this.getAllDescendantTasks(parentId);
+                        const allIds = [parentId, ...descendants.map(d => d.id)];
+                        if (await db.batchDelete(allIds)) {
+                            window.modal.close();
+                        }
+                    },
+                    executePromoteChildrenDelete: async (parentId) => {
+                        const directChildren = this.data.filter(t => t.type === 'gantt' && t.parentId === parentId);
+                        const directChildIds = directChildren.map(c => c.id);
+                        if (await db.deleteParentPromoteChildren(parentId, directChildIds)) {
+                            window.modal.close();
+                        }
+                    },
                     edit: (type, id) => this.openEditModal(type, id),
                     quickAddMemo: async () => {
                         const input = utils.$('#quick-sidebar-memo');
@@ -1559,6 +1681,84 @@
                         try { id ? await db.update(id, payload) : await db.add({ type, ...payload }); window.modal.close(); } catch(e) { utils.toast('儲存失敗', '❌'); }
                     }
                 };
+            },
+            getAllDescendantTasks(rootId) {
+                const ganttTasks = this.data.filter(t => t.type === 'gantt');
+                const result = [];
+                const visited = new Set([rootId]);
+
+                const collect = (parentId) => {
+                    const children = ganttTasks
+                        .filter(t => t.parentId === parentId && !visited.has(t.id))
+                        .sort((a, b) => (a.order || 0) - (b.order || 0));
+                    children.forEach(c => {
+                        visited.add(c.id);
+                        result.push(c);
+                        collect(c.id);
+                    });
+                };
+
+                collect(rootId);
+                return result;
+            },
+            openCascadeDeleteModal(parentTask, descendants) {
+                const previewItems = descendants.slice(0, 8).map(d => `
+                    <li class="flex items-center justify-between py-1.5 px-2.5 text-xs border-b border-slate-100 last:border-b-0">
+                        <span class="font-bold text-slate-700 truncate pr-2">└ ${d.name}</span>
+                        <span class="text-slate-400 font-mono flex-shrink-0">${d.assignee || '-'} ｜ 進度 ${d.progress || 0}%</span>
+                    </li>
+                `).join('');
+                const moreCount = descendants.length - 8;
+
+                const bodyHtml = `
+                    <div class="space-y-4">
+                        <div class="p-4 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-3">
+                            <i class="ph-fill ph-warning-octagon text-3xl text-rose-600 flex-shrink-0 mt-0.5"></i>
+                            <div class="text-sm text-rose-950 leading-relaxed">
+                                你正準備刪除父任務 <span class="font-bold underline">「${parentTask.name}」</span>，此任務底下目前還包含 <span class="font-extrabold text-rose-700 text-base">${descendants.length} 個子任務</span>。
+                                <div class="text-xs text-rose-700 mt-1">請選擇刪除方式，避免底下子任務失去父層關聯成為孤兒任務：</div>
+                            </div>
+                        </div>
+
+                        <div class="border border-slate-200 rounded-lg bg-slate-50/70 overflow-hidden">
+                            <div class="px-3 py-1.5 bg-slate-100 border-b border-slate-200 text-xs font-bold text-slate-600">
+                                受影響的子任務清單預覽（共 ${descendants.length} 項）
+                            </div>
+                            <ul class="max-h-44 overflow-y-auto bg-white">
+                                ${previewItems}
+                                ${moreCount > 0 ? `<li class="py-2 text-center text-xs text-slate-400 font-medium">……還有另外 ${moreCount} 個子任務</li>` : ''}
+                            </ul>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-3 pt-1">
+                            <button type="button" onclick="window.app.handlers.executeCascadeDelete('${parentTask.id}')" class="w-full p-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-left shadow-sm transition-all flex items-center justify-between group">
+                                <div>
+                                    <div class="font-bold text-base flex items-center gap-2">
+                                        <i class="ph-bold ph-trash text-lg"></i> 連同底下 ${descendants.length} 個子任務一併批次刪除（推薦）
+                                    </div>
+                                    <div class="text-xs text-rose-100 mt-0.5">徹底清除此父任務及其所有層級子任務，不留孤兒資料</div>
+                                </div>
+                                <i class="ph-bold ph-caret-right text-xl group-hover:translate-x-1 transition-transform"></i>
+                            </button>
+
+                            <button type="button" onclick="window.app.handlers.executePromoteChildrenDelete('${parentTask.id}')" class="w-full p-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-left transition-all flex items-center justify-between group">
+                                <div>
+                                    <div class="font-bold text-sm flex items-center gap-2 text-slate-700">
+                                        <i class="ph-bold ph-arrow-bend-left-up text-base text-indigo-600"></i> 僅刪除此父任務，將子任務提升為頂層專案
+                                    </div>
+                                    <div class="text-xs text-slate-500 mt-0.5">保留所有子任務並自動解除父任務綁定</div>
+                                </div>
+                                <i class="ph-bold ph-caret-right text-lg text-slate-400 group-hover:translate-x-1 transition-transform"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+
+                const footerHtml = `
+                    <button onclick="window.modal.close()" class="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition-colors">取消不刪除</button>
+                `;
+
+                window.modal.open('確認刪除父任務與子任務', bodyHtml, footerHtml);
             },
             printCurrentView() {
                 preparePrintScale();
