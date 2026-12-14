@@ -234,15 +234,15 @@
     </main>
 
     <div id="uni-modal" class="fixed inset-0 bg-slate-900/40 z-[60] hidden items-center justify-center p-4 no-print backdrop-blur-sm transition-all duration-300 opacity-0" aria-hidden="true">
-        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col transform transition-all scale-95 duration-200 border border-slate-100">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col transform transition-all scale-95 duration-200 border border-slate-100">
             <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-white rounded-t-xl">
                 <h3 id="modal-title" class="text-xl font-bold text-slate-800"></h3>
                 <button onclick="window.modal.close()" class="text-slate-400 hover:text-slate-600 hover:bg-slate-100 w-10 h-10 flex items-center justify-center rounded-full transition-colors">
                     <i class="ph ph-x text-2xl"></i>
                 </button>
             </div>
-            <div id="modal-body" class="p-8 overflow-y-auto custom-scrollbar"></div>
-            <div id="modal-footer" class="p-6 border-t border-slate-100 flex justify-end gap-3 bg-slate-50 rounded-b-xl"></div>
+            <div id="modal-body" class="p-6 overflow-y-auto custom-scrollbar"></div>
+            <div id="modal-footer" class="p-5 border-t border-slate-100 flex justify-end gap-3 bg-slate-50 rounded-b-xl"></div>
         </div>
     </div>
 
@@ -266,6 +266,37 @@
             appId: "sunyu-check"
         };
 
+        // 標準機台排程範本定義 (offsetBeforeDelivery: 距離交期前幾個工作天結束；duration: 該階段工期工作天)
+        const MACHINE_TEMPLATES = {
+            standard11: {
+                label: '標準機台製程 (11步驟完整版)',
+                steps: [
+                    { name: '01. 機構設計與3D建模', assignee: '威爾', duration: 6, offsetEnd: 26, note: '確認機構干涉與規格' },
+                    { name: '02. BOM表與發包工程圖', assignee: '威爾', duration: 3, offsetEnd: 23, note: '匯出DXF/工程圖發包' },
+                    { name: '03. 加工件外包製作', assignee: '採購', duration: 8, offsetEnd: 15, note: 'CNC/雷射/鈑金加工' },
+                    { name: '04. 標準件與市購品採購', assignee: '採購', duration: 7, offsetEnd: 16, note: '氣缸/滑軌/伺服馬達' },
+                    { name: '05. 表面處理與烤漆電鍍', assignee: '採購', duration: 3, offsetEnd: 12, note: '陽極/染黑/機架烤漆' },
+                    { name: '06. 機構單元與總組裝', assignee: '現場', duration: 6, offsetEnd: 6, note: '機架水平與各站組裝' },
+                    { name: '07. 氣壓管路與感測配線', assignee: '現場', duration: 3, offsetEnd: 5, note: '電磁閥/氣缸/Sensor' },
+                    { name: '08. 電控配盤與動力接線', assignee: '啟芳', duration: 4, offsetEnd: 6, note: '電控箱配線與I/O測試' },
+                    { name: '09. PLC與人機程式撰寫調試', assignee: '俊銘', duration: 4, offsetEnd: 3, note: '自動循環與異常警報' },
+                    { name: '10. 廠內空跑與帶料試車(FAT)', assignee: '威爾', duration: 3, offsetEnd: 1, note: '節拍CT驗證與穩定度測試' },
+                    { name: '11. 出貨前檢驗與防鏽包裝', assignee: '現場', duration: 1, offsetEnd: 0, note: '配件清點/說明書/封膜' }
+                ]
+            },
+            compact6: {
+                label: '精簡專案階段 (6大階段版)',
+                steps: [
+                    { name: '1. 機械設計與出圖', assignee: '威爾', duration: 7, offsetEnd: 20, note: '3D設計/BOM/發包圖' },
+                    { name: '2. 外包加工與表面處理', assignee: '採購', duration: 9, offsetEnd: 11, note: '加工件追蹤與表面處理' },
+                    { name: '3. 標準件採購進料', assignee: '採購', duration: 7, offsetEnd: 12, note: '市購元件齊料確認' },
+                    { name: '4. 電控配盤與PLC程式', assignee: '啟芳', duration: 6, offsetEnd: 5, note: '配盤/通訊/程式調試' },
+                    { name: '5. 機構組裝與氣壓配線', assignee: '現場', duration: 7, offsetEnd: 4, note: '總裝配與空壓管路' },
+                    { name: '6. 廠內試車(FAT)與出貨檢驗', assignee: '威爾', duration: 4, offsetEnd: 0, note: '試車調整與包裝出貨' }
+                ]
+            }
+        };
+
         const utils = {
             $: (s) => document.querySelector(s),
             date: (d = new Date()) => d.toISOString().split('T')[0],
@@ -284,6 +315,24 @@
                     const day = current.getDay();
                     if (day !== 0 && day !== 6) { remaining--; }
                     if (remaining > 0) { current.setDate(current.getDate() + 1); }
+                }
+                return current.toISOString().split('T')[0];
+            },
+            // 往前推算工作天（跳過週六日）
+            subWorkingDays: (dateStr, days) => {
+                if (!dateStr) return utils.date();
+                let current = new Date(dateStr);
+                // 若基準日落在週末，先退回最近的週五
+                while (current.getDay() === 0 || current.getDay() === 6) {
+                    current.setDate(current.getDate() - 1);
+                }
+                let remaining = Math.max(0, parseInt(days) || 0);
+                while (remaining > 0) {
+                    current.setDate(current.getDate() - 1);
+                    const day = current.getDay();
+                    if (day !== 0 && day !== 6) {
+                        remaining--;
+                    }
                 }
                 return current.toISOString().split('T')[0];
             },
@@ -424,6 +473,25 @@
                 const docRef = await addDoc(this.coll, { ...data, createdAt: serverTimestamp() }); 
                 if(!silent) utils.toast('新增成功'); 
                 return docRef.id;
+            }
+            async batchAddTasks(parentData, childrenList) {
+                if(!this.user) return null;
+                const batch = writeBatch(this.db);
+                const parentRef = doc(this.coll);
+                batch.set(parentRef, { ...parentData, createdAt: serverTimestamp() });
+
+                childrenList.forEach((child, idx) => {
+                    const childRef = doc(this.coll);
+                    batch.set(childRef, {
+                        ...child,
+                        parentId: parentRef.id,
+                        order: idx,
+                        createdAt: serverTimestamp()
+                    });
+                });
+
+                await batch.commit();
+                return parentRef.id;
             }
             async update(id, data) { if(!this.user) return; await updateDoc(doc(this.coll, id), data); }
             async del(id) { 
@@ -847,35 +915,38 @@
                 container.innerHTML = `
                     <div class="flex flex-col h-full bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
                         <div class="p-3 border-b border-slate-200 bg-white flex flex-wrap gap-3 items-center justify-between no-print flex-shrink-0 z-40">
-                            <div class="flex items-center gap-4">
+                            <div class="flex items-center gap-3">
                                 <div class="flex items-center gap-1 bg-slate-100 rounded-lg p-1 border border-slate-200">
                                     <button onclick="window.app.gantt.setView('prev')" class="w-8 h-8 flex items-center justify-center text-slate-600 hover:bg-white hover:shadow rounded"><i class="ph-bold ph-caret-left text-lg"></i></button>
                                     <button onclick="window.app.gantt.setView('today')" class="px-3 h-8 text-sm font-bold text-indigo-600 hover:bg-white hover:shadow rounded flex items-center gap-1"><i class="ph-bold ph-calendar text-lg"></i> 今天</button>
                                     <input type="date" id="gantt-date-picker" onchange="window.app.gantt.setView('date', this.value)" class="h-8 bg-transparent border-0 text-sm font-medium text-slate-600 focus:ring-0 w-[120px]">
                                     <button onclick="window.app.gantt.setView('next')" class="w-8 h-8 flex items-center justify-center text-slate-600 hover:bg-white hover:shadow rounded"><i class="ph-bold ph-caret-right text-lg"></i></button>
                                 </div>
-                                <div class="flex items-center gap-1 text-slate-500 px-2 py-1">
+                                <div class="flex items-center gap-1 text-slate-500 px-1 py-1">
                                     <button onclick="window.app.gantt.setZoom(-10)" class="w-8 h-8 flex items-center justify-center rounded hover:bg-slate-100 text-lg"><i class="ph ph-minus"></i></button>
                                     <i class="ph ph-magnifying-glass text-lg"></i>
                                     <button onclick="window.app.gantt.setZoom(10)" class="w-8 h-8 flex items-center justify-center rounded hover:bg-slate-100 text-lg"><i class="ph ph-plus"></i></button>
                                 </div>
-                                <div class="h-6 w-px bg-slate-200 mx-1"></div>
-                                <div class="flex items-center gap-4 text-sm font-medium text-slate-600 hidden md:flex">
+                                <div class="h-6 w-px bg-slate-200 mx-0.5"></div>
+                                <div class="flex items-center gap-3 text-sm font-medium text-slate-600 hidden xl:flex">
                                     <label class="flex items-center gap-1.5 cursor-pointer hover:text-slate-800"><input type="checkbox" onchange="window.app.gantt.toggleCompleted(this.checked)" ${this.hideCompleted?'checked':''} class="rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 w-4 h-4">隱藏完成</label>
                                     <label class="flex items-center gap-1.5 cursor-pointer hover:text-slate-800"><input type="checkbox" onchange="window.app.gantt.toggleWeekends(this.checked)" ${this.hideWeekends?'checked':''} class="rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 w-4 h-4">隱藏週末</label>
                                     <label class="flex items-center gap-1.5 cursor-pointer hover:text-slate-800"><input type="checkbox" onchange="window.app.gantt.toggleProgressCol(this.checked)" ${this.showProgressCol?'checked':''} class="rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 w-4 h-4">進度欄</label>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-2.5">
+                            <div class="flex items-center gap-2">
+                                <button onclick="window.app.openTemplateModal()" class="flex items-center gap-1.5 px-3.5 py-2 text-sm font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md shadow-sm transition-colors" title="輸入生產編號、機型與預定交期，自動建立標準父子排程">
+                                    <i class="ph-bold ph-magic-wand text-lg"></i> 套用標準機台範本
+                                </button>
                                 <button onclick="window.app.openBatchExportModal()" class="flex items-center gap-1.5 px-3.5 py-2 text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md shadow-sm transition-colors" title="勾選多個父任務或重要節點，一次產生 .ics 檔匯入 Google 日曆">
                                     <i class="ph-bold ph-export text-lg"></i> 批次匯出日曆 (.ics)
                                 </button>
                                 <div class="relative">
-                                    <select onchange="window.app.gantt.setFilter(this.value)" class="pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:ring-2 focus:ring-indigo-500 outline-none font-medium text-slate-700 shadow-sm">
+                                    <select onchange="window.app.gantt.setFilter(this.value)" class="pl-8 pr-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:ring-2 focus:ring-indigo-500 outline-none font-medium text-slate-700 shadow-sm">
                                         <option value="">所有人員</option>
                                         ${assignees.map(p => `<option value="${p}" ${this.filterAssignee===p?'selected':''}>${p}</option>`).join('')}
                                     </select>
-                                    <i class="ph-bold ph-user absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg"></i>
+                                    <i class="ph-bold ph-user absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-base"></i>
                                 </div>
                             </div>
                         </div>
@@ -1039,6 +1110,117 @@
 
                         utils.generateBatchICS(events, '工廠周計畫排程');
                     },
+                    refreshTemplatePreview: () => {
+                        const tplKey = document.getElementById('tpl-select')?.value || 'standard11';
+                        const deliveryDate = document.getElementById('tpl-delivery')?.value || utils.date();
+                        const tpl = MACHINE_TEMPLATES[tplKey];
+                        const listContainer = document.getElementById('tpl-steps-list');
+                        if (!tpl || !listContainer) return;
+
+                        listContainer.innerHTML = tpl.steps.map((step, idx) => {
+                            const endDate = utils.subWorkingDays(deliveryDate, step.offsetEnd);
+                            const startDate = utils.subWorkingDays(endDate, Math.max(0, step.duration - 1));
+                            return `
+                            <div class="grid grid-cols-12 gap-2 items-center p-2.5 border-b border-slate-100 hover:bg-slate-50 text-sm tpl-step-row" data-offset-end="${step.offsetEnd}">
+                                <div class="col-span-1 flex justify-center">
+                                    <input type="checkbox" checked class="tpl-step-check w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+                                </div>
+                                <div class="col-span-4">
+                                    <input type="text" value="${step.name}" class="tpl-step-name w-full bg-white border border-slate-200 rounded px-2 py-1 text-xs font-bold text-slate-800 focus:border-indigo-500 outline-none">
+                                </div>
+                                <div class="col-span-2">
+                                    <input type="text" value="${step.assignee}" class="tpl-step-assignee w-full bg-white border border-slate-200 rounded px-2 py-1 text-xs text-center text-slate-700 focus:border-indigo-500 outline-none">
+                                </div>
+                                <div class="col-span-2 flex items-center gap-1">
+                                    <input type="number" min="1" value="${step.duration}" onchange="window.app.handlers.recalcSingleTplRow(this)" class="tpl-step-duration w-full bg-white border border-slate-200 rounded px-1.5 py-1 text-xs text-center font-mono font-bold text-indigo-700 focus:border-indigo-500 outline-none">
+                                    <span class="text-xs text-slate-400">天</span>
+                                </div>
+                                <div class="col-span-3 text-right font-mono text-xs text-slate-600 tpl-step-dates">
+                                    <span class="tpl-start-val font-bold text-slate-800">${startDate.slice(5)}</span> ~ <span class="tpl-end-val">${endDate.slice(5)}</span>
+                                    <input type="hidden" class="tpl-full-start" value="${startDate}">
+                                </div>
+                            </div>`;
+                        }).join('');
+                    },
+                    recalcSingleTplRow: (durInput) => {
+                        const row = durInput.closest('.tpl-step-row');
+                        const deliveryDate = document.getElementById('tpl-delivery')?.value || utils.date();
+                        const offsetEnd = parseInt(row.dataset.offsetEnd) || 0;
+                        const duration = Math.max(1, parseInt(durInput.value) || 1);
+                        durInput.value = duration;
+
+                        const endDate = utils.subWorkingDays(deliveryDate, offsetEnd);
+                        const startDate = utils.subWorkingDays(endDate, Math.max(0, duration - 1));
+
+                        row.querySelector('.tpl-start-val').textContent = startDate.slice(5);
+                        row.querySelector('.tpl-end-val').textContent = endDate.slice(5);
+                        row.querySelector('.tpl-full-start').value = startDate;
+                    },
+                    executeCreateFromTemplate: async () => {
+                        const prodId = document.getElementById('tpl-prod-id')?.value.trim();
+                        const machineName = document.getElementById('tpl-machine-name')?.value.trim();
+                        const deliveryDate = document.getElementById('tpl-delivery')?.value || utils.date();
+
+                        if (!prodId && !machineName) {
+                            utils.toast('請至少輸入「生產編號」或「機型名稱」！', '⚠️');
+                            return;
+                        }
+
+                        const parentTitle = [prodId, machineName].filter(Boolean).join(' - ') || '新機台排程專案';
+                        const rows = [...document.querySelectorAll('.tpl-step-row')];
+                        const childrenToCreate = [];
+
+                        rows.forEach((row) => {
+                            const isChecked = row.querySelector('.tpl-step-check')?.checked;
+                            if (!isChecked) return;
+                            const name = row.querySelector('.tpl-step-name')?.value.trim() || '未命名步驟';
+                            const assignee = row.querySelector('.tpl-step-assignee')?.value.trim() || '';
+                            const duration = Math.max(1, parseInt(row.querySelector('.tpl-step-duration')?.value) || 1);
+                            const start = row.querySelector('.tpl-full-start')?.value || utils.date();
+
+                            childrenToCreate.push({
+                                type: 'gantt',
+                                name,
+                                assignee,
+                                start,
+                                duration,
+                                progress: 0,
+                                note: ''
+                            });
+                        });
+
+                        if (!childrenToCreate.length) {
+                            utils.toast('請至少勾選一個子任務步驟！', '⚠️');
+                            return;
+                        }
+
+                        const existingRoots = this.data.filter(t => t.type === 'gantt' && !t.parentId);
+                        const nextOrder = existingRoots.length ? Math.max(...existingRoots.map(r => r.order || 0)) + 1 : 0;
+
+                        const parentData = {
+                            type: 'gantt',
+                            name: parentTitle,
+                            parentId: null,
+                            assignee: '威爾',
+                            start: childrenToCreate[0].start,
+                            duration: 1,
+                            progress: 0,
+                            order: nextOrder,
+                            note: `預定交期：${deliveryDate}`
+                        };
+
+                        try {
+                            const newParentId = await db.batchAddTasks(parentData, childrenToCreate);
+                            window.modal.close();
+                            utils.toast(`已成功建立「${parentTitle}」共 ${childrenToCreate.length} 項排程！`, '🏭');
+                            if (newParentId) {
+                                this.focusGanttTask(newParentId);
+                            }
+                        } catch (e) {
+                            console.error(e);
+                            utils.toast('建立排程失敗，請稍後再試', '❌');
+                        }
+                    },
                     addToCalendar: (id, type) => {
                         const item = this.data.find(i => i.id === id);
                         if (!item) return;
@@ -1105,6 +1287,65 @@
                     }
                 };
             },
+            openTemplateModal() {
+                // 預設交期為今日往後推 40 天（約 28 個工作天）
+                const defaultDelivery = utils.addDays(utils.date(), 40);
+
+                const bodyHtml = `
+                    <div class="space-y-4">
+                        <div class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-start gap-2.5">
+                            <i class="ph-bold ph-magic-wand text-lg text-emerald-600 flex-shrink-0 mt-0.5"></i>
+                            <div>
+                                輸入<b>生產編號</b>、<b>機型</b>與<b>預定交期</b>後，系統會以交期為基準<b>自動跳過週末假日往前倒推工作天</b>，建立整組父任務與各階段標準子任務。建立後仍可在甘特圖自由拖拉微調。
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">生產編號 <span class="text-red-500">*</span></label>
+                                <input type="text" id="tpl-prod-id" placeholder="例如：226031M" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">機型名稱 <span class="text-red-500">*</span></label>
+                                <input type="text" id="tpl-machine-name" placeholder="例如：全自動針筒組裝機" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">預定交期 (倒推基準) <span class="text-red-500">*</span></label>
+                                <input type="date" id="tpl-delivery" value="${defaultDelivery}" onchange="window.app.handlers.refreshTemplatePreview()" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm font-mono font-bold text-indigo-700 focus:ring-2 focus:ring-emerald-500 outline-none">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">選擇排程範本結構</label>
+                            <select id="tpl-select" onchange="window.app.handlers.refreshTemplatePreview()" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm font-bold text-slate-700 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                                <option value="standard11">${MACHINE_TEMPLATES.standard11.label}</option>
+                                <option value="compact6">${MACHINE_TEMPLATES.compact6.label}</option>
+                            </select>
+                        </div>
+
+                        <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+                            <div class="grid grid-cols-12 gap-2 bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600 border-b border-slate-200">
+                                <div class="col-span-1 text-center">納入</div>
+                                <div class="col-span-4">子任務階段名稱</div>
+                                <div class="col-span-2 text-center">負責人</div>
+                                <div class="col-span-2 text-center">工期</div>
+                                <div class="col-span-3 text-right">倒推起訖日期</div>
+                            </div>
+                            <div id="tpl-steps-list" class="max-h-64 overflow-y-auto divide-y divide-slate-100"></div>
+                        </div>
+                    </div>
+                `;
+
+                const footerHtml = `
+                    <button onclick="window.modal.close()" class="px-6 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-lg">取消</button>
+                    <button onclick="window.app.handlers.executeCreateFromTemplate()" class="px-6 py-2.5 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 flex items-center gap-2 shadow-sm">
+                        <i class="ph-bold ph-check-circle text-lg"></i> 批次建立整組排程
+                    </button>
+                `;
+
+                window.modal.open('套用標準機台排程範本', bodyHtml, footerHtml);
+                setTimeout(() => this.handlers.refreshTemplatePreview(), 20);
+            },
             openBatchExportModal() {
                 const rawGantt = this.data.filter(i => i.type === 'gantt' && !i.suspended);
                 if (!rawGantt.length) {
@@ -1112,7 +1353,6 @@
                     return;
                 }
 
-                // 取得完整階層與計算後的起訖日期
                 const allProcessed = this.gantt.processTasks(rawGantt, true, true);
                 this.cachedProcessedGantt = allProcessed;
 
@@ -1209,8 +1449,10 @@
                     this.gantt.hideCompleted = false;
                 }
 
-                if (task.start) {
-                    const d = new Date(task.start);
+                // 若定位的是父任務，計算出它底下最早的子任務開始日
+                const processed = this.gantt.processTasks(this.data.filter(i => i.type === 'gantt'), true, true).find(t => t.id === taskId) || task;
+                if (processed.start) {
+                    const d = new Date(processed.start);
                     d.setDate(d.getDate() - 2);
                     this.gantt.viewStart = d;
                 }
