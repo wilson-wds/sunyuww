@@ -324,7 +324,7 @@
                 const endD = new Date(endStr || startStr);
                 endD.setDate(endD.getDate() + 1);
                 const endDay = endD.toISOString().split('T')[0].replace(/-/g, '');
-                const icsContent = `BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:${startDay}\nDTEND;VALUE=DATE:${endDay}\nSUMMARY:${title}\nDESCRIPTION:${details.replace(/\n/g, '\\n')}\nEND:VEVENT\nEND:VCALENDAR`;
+                const icsContent = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//FactorySchedule//TW\r\nBEGIN:VEVENT\r\nUID:${Date.now()}@factoryschedule\r\nDTSTART;VALUE=DATE:${startDay}\r\nDTEND;VALUE=DATE:${endDay}\r\nSUMMARY:${title}\r\nDESCRIPTION:${details.replace(/\n/g, '\\n')}\r\nEND:VEVENT\r\nEND:VCALENDAR`;
                 const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
@@ -335,6 +335,37 @@
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
                 utils.toast('已下載行事曆檔案 (.ics)', '📅');
+                window.modal.close();
+            },
+            generateBatchICS: (events, filename = '周計畫排程批次匯出') => {
+                if (!events || !events.length) return;
+                const eventBlocks = events.map((ev, idx) => {
+                    const startDay = ev.start.replace(/-/g, '');
+                    const endD = new Date(ev.end || ev.start);
+                    endD.setDate(endD.getDate() + 1);
+                    const endDay = endD.toISOString().split('T')[0].replace(/-/g, '');
+                    return [
+                        'BEGIN:VEVENT',
+                        `UID:${ev.uid || (Date.now() + '-' + idx)}@factoryschedule`,
+                        `DTSTART;VALUE=DATE:${startDay}`,
+                        `DTEND;VALUE=DATE:${endDay}`,
+                        `SUMMARY:${ev.title}`,
+                        `DESCRIPTION:${(ev.details || '').replace(/\n/g, '\\n')}`,
+                        'END:VEVENT'
+                    ].join('\r\n');
+                }).join('\r\n');
+
+                const icsContent = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//FactorySchedule//TW\r\nCALSCALE:GREGORIAN\r\n${eventBlocks}\r\nEND:VCALENDAR`;
+                const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${filename}_${utils.date()}.ics`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                utils.toast(`已成功匯出 ${events.length} 筆排程至 .ics 檔！`, '📅');
                 window.modal.close();
             }
         };
@@ -663,7 +694,7 @@
                 };
                 document.addEventListener('mousemove', moveHandler); document.addEventListener('mouseup', upHandler);
             }
-            processTasks(tasks) {
+            processTasks(tasks, ignoreCollapse = false, ignoreHideCompleted = false) {
                 const taskMap = new Map();
                 tasks.forEach(t => taskMap.set(t.id, { ...t, children: [] }));
                 const roots = [];
@@ -693,9 +724,11 @@
                         node.isSummary = true;
                     }
                     node.endDate = utils.addWorkingDays(node.start, node.duration);
-                    if (this.hideCompleted && parseInt(node.progress) === 100) return;
+                    if (!ignoreHideCompleted && this.hideCompleted && parseInt(node.progress) === 100) return;
                     flatList.push({ ...node, level });
-                    if (!this.collapsedRows.has(node.id)) node.children.forEach((c, i) => processNode(c, level + 1, `${prefix}.${i + 1}`));
+                    if (ignoreCollapse || !this.collapsedRows.has(node.id)) {
+                        node.children.forEach((c, i) => processNode(c, level + 1, `${prefix}.${i + 1}`));
+                    }
                 };
                 roots.sort(sortFn).forEach((root, i) => processNode(root, 0, (i + 1).toString()));
                 return flatList;
@@ -833,7 +866,10 @@
                                     <label class="flex items-center gap-1.5 cursor-pointer hover:text-slate-800"><input type="checkbox" onchange="window.app.gantt.toggleProgressCol(this.checked)" ${this.showProgressCol?'checked':''} class="rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 w-4 h-4">進度欄</label>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-3">
+                            <div class="flex items-center gap-2.5">
+                                <button onclick="window.app.openBatchExportModal()" class="flex items-center gap-1.5 px-3.5 py-2 text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md shadow-sm transition-colors" title="勾選多個父任務或重要節點，一次產生 .ics 檔匯入 Google 日曆">
+                                    <i class="ph-bold ph-export text-lg"></i> 批次匯出日曆 (.ics)
+                                </button>
                                 <div class="relative">
                                     <select onchange="window.app.gantt.setFilter(this.value)" class="pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:ring-2 focus:ring-indigo-500 outline-none font-medium text-slate-700 shadow-sm">
                                         <option value="">所有人員</option>
@@ -880,6 +916,7 @@
             showConvertedMemo: false,
             highlightedTaskId: null,
             initialUrlHandled: false,
+            cachedProcessedGantt: [],
 
             init() {
                 const params = new URLSearchParams(window.location.search);
@@ -897,7 +934,6 @@
                         this.updateMemoBadge();
                         this.render();
 
-                        // 處理網址參數雙向定位（只執行一次）
                         if (!this.initialUrlHandled) {
                             this.initialUrlHandled = true;
                             const targetId = params.get('taskId');
@@ -966,6 +1002,43 @@
                             utils.toast(`已更新${field === 'start' ? '開始日期' : (field === 'duration' ? '天數' : '進度')}`);
                         } catch(e) { utils.toast('更新失敗，請確認權限', '❌'); }
                     },
+                    selectBatchPreset: (mode) => {
+                        const boxes = document.querySelectorAll('.batch-ics-cb');
+                        boxes.forEach(cb => {
+                            if (mode === 'parents') cb.checked = cb.dataset.isSummary === 'true';
+                            else if (mode === 'active') cb.checked = parseInt(cb.dataset.progress || '0') < 100;
+                            else if (mode === 'none') cb.checked = false;
+                        });
+                        this.handlers.updateBatchCount();
+                    },
+                    updateBatchCount: () => {
+                        const count = document.querySelectorAll('.batch-ics-cb:checked').length;
+                        const span = document.getElementById('batch-selected-count');
+                        if (span) span.textContent = count;
+                    },
+                    executeBatchExport: () => {
+                        const checkedBoxes = [...document.querySelectorAll('.batch-ics-cb:checked')];
+                        if (!checkedBoxes.length) {
+                            utils.toast('請至少勾選一項排程！', '⚠️');
+                            return;
+                        }
+                        const selectedIds = new Set(checkedBoxes.map(cb => cb.value));
+                        const tasksToExport = this.cachedProcessedGantt.filter(t => selectedIds.has(t.id));
+
+                        const events = tasksToExport.map(t => {
+                            const deepLink = utils.getDeepLink(t.id, 'gantt');
+                            const prefix = t.isSummary ? '[專案總覽]' : '[排程節點]';
+                            return {
+                                uid: t.id,
+                                title: `${prefix} ${t.name}`,
+                                start: t.start,
+                                end: t.endDate || utils.addWorkingDays(t.start, t.duration),
+                                details: `WBS: ${t.wbs}\n負責人: ${t.assignee || '-'}\n工期: ${t.duration} 天 | 目前進度: ${t.progress}%\n備註: ${t.note || '-'}\n\n🔗 點擊開啟排程系統並定位此任務：\n${deepLink}`
+                            };
+                        });
+
+                        utils.generateBatchICS(events, '工廠周計畫排程');
+                    },
                     addToCalendar: (id, type) => {
                         const item = this.data.find(i => i.id === id);
                         if (!item) return;
@@ -973,10 +1046,11 @@
                         let title = '', details = '', start = '', end = '';
 
                         if (type === 'gantt') { 
-                            title = `[排程] ${item.name}`; 
-                            details = `負責人: ${item.assignee || '-'}\n進度: ${item.progress}%\n備註: ${item.note || '-'}\n\n🔗 點擊開啟排程系統並定位此任務：\n${deepLink}`; 
-                            start = item.start; 
-                            end = utils.addWorkingDays(item.start, item.duration); 
+                            const processed = this.gantt.processTasks(this.data.filter(i => i.type === 'gantt'), true, true).find(t => t.id === id) || item;
+                            title = `[排程] ${processed.name}`; 
+                            details = `負責人: ${processed.assignee || '-'}\n進度: ${processed.progress}%\n備註: ${processed.note || '-'}\n\n🔗 點擊開啟排程系統並定位此任務：\n${deepLink}`; 
+                            start = processed.start; 
+                            end = processed.endDate || utils.addWorkingDays(processed.start, processed.duration); 
                         } else if (type === 'memo') {
                             title = `[備忘] ${item.content.slice(0, 25)}${item.content.length > 25 ? '...' : ''}`;
                             details = `分類: ${item.tag || '一般備忘'}\n相關人員: ${item.assignee || '-'}\n內容:\n${item.content}\n\n🔗 點擊開啟備忘錄並定位此卡片：\n${deepLink}`;
@@ -1031,6 +1105,72 @@
                     }
                 };
             },
+            openBatchExportModal() {
+                const rawGantt = this.data.filter(i => i.type === 'gantt' && !i.suspended);
+                if (!rawGantt.length) {
+                    utils.toast('目前沒有可匯出的排程項目', '⚠️');
+                    return;
+                }
+
+                // 取得完整階層與計算後的起訖日期
+                const allProcessed = this.gantt.processTasks(rawGantt, true, true);
+                this.cachedProcessedGantt = allProcessed;
+
+                const defaultSelectedCount = allProcessed.filter(t => t.isSummary || t.level === 0).length;
+
+                const listHtml = allProcessed.map(t => {
+                    const isTopOrParent = t.isSummary || t.level === 0;
+                    const indentPx = t.level * 20;
+                    return `
+                    <label class="flex items-center justify-between p-3 border-b border-slate-100 hover:bg-indigo-50/50 cursor-pointer transition-colors ${isTopOrParent ? 'bg-slate-50/90 font-bold' : ''}">
+                        <div class="flex items-center gap-3 min-w-0 pr-3" style="padding-left: ${indentPx}px;">
+                            <input type="checkbox" value="${t.id}" data-is-summary="${isTopOrParent}" data-progress="${t.progress || 0}" onchange="window.app.handlers.updateBatchCount()" ${isTopOrParent ? 'checked' : ''} class="batch-ics-cb w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 flex-shrink-0">
+                            <span class="text-xs font-mono text-slate-400 flex-shrink-0">${t.wbs}</span>
+                            <span class="truncate text-sm ${isTopOrParent ? 'text-slate-900' : 'text-slate-700'}">${t.name}</span>
+                            ${isTopOrParent ? '<span class="text-[11px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded flex-shrink-0">父任務</span>' : ''}
+                        </div>
+                        <div class="flex items-center gap-3 text-xs font-mono text-slate-500 flex-shrink-0">
+                            <span>${t.start} ~ ${t.endDate}</span>
+                            <span class="w-10 text-right ${t.progress == 100 ? 'text-emerald-600 font-bold' : ''}">${t.progress}%</span>
+                        </div>
+                    </label>`;
+                }).join('');
+
+                const bodyHtml = `
+                    <div class="space-y-4">
+                        <div class="p-3.5 bg-blue-50 border border-blue-100 rounded-lg text-xs text-blue-800 leading-relaxed flex items-start gap-2.5">
+                            <i class="ph-bold ph-info text-lg text-blue-600 flex-shrink-0 mt-0.5"></i>
+                            <div>
+                                <b>Google 日曆匯入方式：</b>下載此 <code>.ics</code> 檔後，前往 Google 日曆右上角「設定 (齒輪) ＞ 匯入及匯出」，選擇檔案即可一次建立所有勾選行程（每筆行程皆附帶雙向定位網址）。
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" onclick="window.app.handlers.selectBatchPreset('parents')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-md transition-colors">僅選父任務 (專案總覽)</button>
+                                <button type="button" onclick="window.app.handlers.selectBatchPreset('active')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-md transition-colors">全選未完成</button>
+                                <button type="button" onclick="window.app.handlers.selectBatchPreset('none')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-500 text-xs font-bold rounded-md transition-colors">全部取消</button>
+                            </div>
+                            <div class="text-xs font-bold text-indigo-600">
+                                已選取 <span id="batch-selected-count" class="text-base">${defaultSelectedCount}</span> 項
+                            </div>
+                        </div>
+
+                        <div class="border border-slate-200 rounded-xl max-h-80 overflow-y-auto divide-y divide-slate-100 bg-white shadow-inner">
+                            ${listHtml}
+                        </div>
+                    </div>
+                `;
+
+                const footerHtml = `
+                    <button onclick="window.modal.close()" class="px-6 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-lg">取消</button>
+                    <button onclick="window.app.handlers.executeBatchExport()" class="px-6 py-2.5 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 flex items-center gap-2 shadow-sm">
+                        <i class="ph-bold ph-download-simple text-lg"></i> 下載合併 .ics 檔
+                    </button>
+                `;
+
+                window.modal.open('批次匯出排程至行事曆 (.ics)', bodyHtml, footerHtml);
+            },
             updateMemoBadge() {
                 const activeMemos = this.data.filter(i => i.type === 'memo' && !i.convertedToGantt).length;
                 const badge = utils.$('#memo-badge');
@@ -1054,7 +1194,6 @@
                     return;
                 }
 
-                // 1. 自動展開所有上層父任務，確保該列可見
                 let curr = task;
                 let guard = 0;
                 while (curr && curr.parentId && guard < 20) {
@@ -1063,7 +1202,6 @@
                     guard++;
                 }
 
-                // 2. 確保篩選器沒有把該任務隱藏
                 if (this.gantt.filterAssignee && task.assignee !== this.gantt.filterAssignee) {
                     this.gantt.filterAssignee = '';
                 }
@@ -1071,7 +1209,6 @@
                     this.gantt.hideCompleted = false;
                 }
 
-                // 3. 將時間軸跳轉至任務開始日期前 2 天
                 if (task.start) {
                     const d = new Date(task.start);
                     d.setDate(d.getDate() - 2);
@@ -1082,7 +1219,6 @@
                 this.switchTab('gantt');
                 utils.toast(`已定位任務：${task.name}`, '🎯');
 
-                // 4. 捲動畫面至該任務列
                 requestAnimationFrame(() => {
                     const rowEl = document.getElementById(`gantt-row-${taskId}`);
                     if (rowEl && rowEl.firstElementChild) {
@@ -1090,7 +1226,6 @@
                     }
                 });
 
-                // 5. 4.5 秒後清除閃爍標記並清理 URL 參數
                 setTimeout(() => {
                     this.highlightedTaskId = null;
                     this.render();
