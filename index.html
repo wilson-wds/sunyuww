@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>工廠協作管理系統</title>
+    <title>工廠協作排程系統</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
@@ -67,9 +67,21 @@
         .gantt-bar.is-parent::after { right: 0; border-width: 0 8px 8px 0; border-color: transparent #334155 transparent transparent; transform: rotate(-90deg); }
 
         .gantt-row.is-parent-row { background-color: #f1f5f9 !important; font-weight: 700; color: #0f172a; }
-        /* 放大父件欄位字體 */
         .gantt-row.is-parent-row .text-sm { font-size: 16px !important; }
         .gantt-row.is-parent-row:hover { background-color: #e2e8f0 !important; }
+
+        /* 雙向連結定位高亮閃爍動畫 */
+        @keyframes highlightPulse {
+            0%, 100% { background-color: #fef08a !important; box-shadow: inset 0 0 0 2px #eab308; }
+            50% { background-color: #fef9c3 !important; box-shadow: inset 0 0 0 1px #facc15; }
+        }
+        @keyframes barHighlightPulse {
+            0%, 100% { box-shadow: 0 0 0 4px rgba(234, 179, 8, 0.85), 0 4px 12px rgba(0,0,0,0.2); transform: scale(1.03); }
+            50% { box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.3); transform: scale(1); }
+        }
+        .highlight-target-row { animation: highlightPulse 1.1s ease-in-out 4; z-index: 35 !important; }
+        .highlight-target-bar { animation: barHighlightPulse 1.1s ease-in-out 4; z-index: 35 !important; }
+        .highlight-target-card { animation: highlightPulse 1.1s ease-in-out 4; border-color: #eab308 !important; }
 
         .today-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #ef4444; z-index: 15; pointer-events: none; box-shadow: 0 0 4px rgba(239, 68, 68, 0.4); }
         .today-label { 
@@ -107,27 +119,12 @@
         .inline-note-textarea { resize: none; overflow-y: auto; line-height: 1.4; height: 24px; min-height: 24px; }
         .inline-note-textarea:focus { height: auto; max-height: 40px; position: absolute; z-index: 60; width: calc(100% - 100px); background-color: white; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
 
-        /* 列印相關設定：加深表格邊框、顯示簽收區 */
         #print-footer { display: none; }
         @media print {
             .no-print { display: none !important; }
             .print-show { display: block !important; }
-            
-            /* 全局列印字體放大 */
             body { font-size: 14pt !important; }
             h1#page-title { font-size: 24pt !important; }
-
-            table { width: 100% !important; border-collapse: collapse !important; }
-            /* 加深列印邊框顏色為 Slate-500 (#64748b)，並放大字體與行高 */
-            th, td { border: 2px solid #64748b !important; padding: 12px 10px !important; text-align: left !important; color: #0f172a !important; font-size: 14pt !important; line-height: 1.5 !important; }
-            th { font-size: 15pt !important; font-weight: bold !important; }
-            
-            /* 放大印出來的實體核取方塊與文字 */
-            .print\:flex { font-size: 14pt !important; }
-            .print\:flex .w-5.h-5 { width: 24px !important; height: 24px !important; }
-
-            thead { display: table-header-group !important; }
-            th:last-child, td:last-child { display: none !important; }
 
             body, main, #app-container, .view-section { height: auto !important; overflow: visible !important; display: block !important; position: static !important; width: auto !important; }
             .view-section.hidden { display: none !important; }
@@ -138,7 +135,6 @@
             .gantt-bar { -webkit-print-color-adjust: exact; box-shadow: none !important; }
             .gantt-row.is-parent-row { background-color: #cbd5e1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             
-            /* 讓周計畫排程的列印邊框變細 (0.5pt)，並適度放大字體 */
             .gantt-row, .gantt-cell-border, .gantt-timeline-cell, .sticky-left, .sticky-header, .sticky-corner, .gantt-timeline-row { border-color: #64748b !important; border-width: 0.5pt !important; }
             .gantt-timeline-cell { border-right-color: #64748b !important; border-right-style: dashed !important; border-right-width: 0.5pt !important; }
             .gantt-row { border-bottom: 0.5pt solid #64748b !important; }
@@ -151,7 +147,6 @@
             textarea::placeholder, input::placeholder { color: transparent !important; }
             input, textarea.inline-note-textarea { background-color: transparent !important; border: none !important; box-shadow: none !important; }
             
-            /* 列印專屬簽收頁尾 (針對待修改、事件等表格，周計畫不顯示) */
             body:not([data-print-tab="gantt"]) { padding-bottom: 60px !important; }
             body:not([data-print-tab="gantt"]) #print-footer { 
                 display: flex !important; 
@@ -174,25 +169,32 @@
     <aside class="w-64 bg-slate-900 text-slate-300 flex-shrink-0 flex flex-col no-print transition-all duration-300 z-50 shadow-xl" id="sidebar">
         <div class="p-6 text-xl font-bold text-white border-b border-slate-800 flex items-center gap-3">
             <i class="ph-fill ph-factory text-indigo-400 text-3xl"></i>
-            <span class="tracking-wide text-lg">工廠協作系統</span>
+            <span class="tracking-wide text-lg">工廠協作排程</span>
         </div>
         <div class="px-4 py-4">
-            <div class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 px-2">管理功能</div>
-            <nav class="space-y-1">
-                <button onclick="window.app.switchTab('todo')" class="nav-btn w-full text-left px-3 py-3 rounded-lg hover:bg-slate-800 hover:text-white transition-all flex items-center gap-3 text-base" data-tab="todo">
-                    <i class="ph ph-clipboard-text text-xl"></i> 待修改明細
-                </button>
-                <button onclick="window.app.switchTab('event')" class="nav-btn w-full text-left px-3 py-3 rounded-lg hover:bg-slate-800 hover:text-white transition-all flex items-center gap-3 text-base" data-tab="event">
-                    <i class="ph ph-calendar-check text-xl"></i> 事件追蹤
-                </button>
-                <button onclick="window.app.switchTab('feedback')" class="nav-btn w-full text-left px-3 py-3 rounded-lg hover:bg-slate-800 hover:text-white transition-all flex items-center gap-3 text-base" data-tab="feedback">
-                    <i class="ph ph-chat-circle-dots text-xl"></i> 問題反饋
-                </button>
+            <div class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 px-2">核心工作台</div>
+            <nav class="space-y-1.5">
                 <button onclick="window.app.switchTab('gantt')" class="nav-btn w-full text-left px-3 py-3 rounded-lg hover:bg-slate-800 hover:text-white transition-all flex items-center gap-3 text-base" data-tab="gantt">
-                    <i class="ph ph-chart-bar text-xl"></i> 周計畫排程
+                    <i class="ph-bold ph-chart-bar text-xl"></i> 周計畫排程
+                </button>
+                <button onclick="window.app.switchTab('memo')" class="nav-btn w-full text-left px-3 py-3 rounded-lg hover:bg-slate-800 hover:text-white transition-all flex items-center justify-between text-base" data-tab="memo">
+                    <span class="flex items-center gap-3"><i class="ph-bold ph-notepad text-xl"></i> 快速備忘錄</span>
+                    <span id="memo-badge" class="hidden bg-amber-500 text-slate-900 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
                 </button>
             </nav>
         </div>
+
+        <!-- 側邊欄快速建立備忘區塊 -->
+        <div class="px-4 py-3 mx-3 mt-2 bg-slate-800/80 rounded-xl border border-slate-700/80">
+            <div class="text-xs font-bold text-amber-400 mb-2 flex items-center gap-1.5">
+                <i class="ph-fill ph-lightning"></i> 隨手記一筆
+            </div>
+            <textarea id="quick-sidebar-memo" rows="3" placeholder="輸入臨時交辦事項，按 Enter 快速儲存..." class="w-full bg-slate-900/90 text-slate-200 text-sm rounded-lg p-2.5 border border-slate-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none resize-none placeholder:text-slate-500" onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); window.app.handlers.quickAddMemo(); }"></textarea>
+            <button onclick="window.app.handlers.quickAddMemo()" class="mt-2 w-full py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1">
+                <i class="ph-bold ph-paper-plane-right"></i> 存入備忘錄
+            </button>
+        </div>
+
         <div class="mt-auto p-4 border-t border-slate-800">
             <div class="flex items-center gap-3 text-sm text-slate-400">
                 <div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
@@ -206,18 +208,15 @@
             <div class="flex items-center gap-4">
                 <h1 id="page-title" class="text-2xl font-bold text-slate-800 flex items-center gap-2">
                     <span class="w-1.5 h-7 bg-indigo-600 rounded-full"></span>
-                    待修改明細
+                    周計畫排程
                 </h1>
             </div>
             <div class="flex gap-3 items-center">
-                <!-- 全域列印按鈕 -->
                 <button onclick="window.print()" class="flex items-center gap-1.5 bg-slate-100 text-slate-700 px-4 py-2 rounded-lg text-sm hover:bg-slate-200 transition-colors shadow-sm font-bold border border-slate-200" title="列印當前頁面">
                     <i class="ph-bold ph-printer text-lg"></i> 列印
                 </button>
                 <div class="h-6 w-px bg-slate-200 mx-1"></div>
-                <div id="header-actions">
-                    <!-- 動態注入新增按鈕 -->
-                </div>
+                <div id="header-actions"></div>
             </div>
         </header>
 
@@ -229,10 +228,8 @@
                 </div>
             </div>
 
-            <div id="view-todo" class="view-section space-y-4 hidden p-6 overflow-auto h-full"></div>
-            <div id="view-event" class="view-section space-y-4 hidden p-6 overflow-auto h-full"></div>
-            <div id="view-feedback" class="view-section space-y-4 hidden p-6 overflow-auto h-full"></div>
             <div id="view-gantt" class="view-section hidden h-full flex flex-col"></div>
+            <div id="view-memo" class="view-section space-y-4 hidden p-6 overflow-auto h-full"></div>
         </div>
     </main>
 
@@ -254,7 +251,6 @@
         <span id="toast-msg" class="font-medium text-base">Notification</span>
     </div>
 
-    <!-- 列印專屬頁尾 (螢幕隱藏，列印時顯示) -->
     <div id="print-footer" class="hidden">
         <div>表單列印時間：<span id="print-time-span"></span></div>
         <div class="text-base font-bold" style="font-size:16pt;">簽名/簽收：______________________</div>
@@ -265,84 +261,9 @@
         import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // 強制使用您的設定檔，連線 Firebase
         const CONFIG = {
             firebase: JSON.parse(`{"apiKey":"AIzaSyA7IeOz4EJ-yMUccDTPOSaDm33fLChVD8Q","authDomain":"sunyu-check.firebaseapp.com","projectId":"sunyu-check","storageBucket":"sunyu-check.appspot.com","messagingSenderId":"627211744361","appId":"1:627211744361:web:58bce4b5009f0c9d5bdef8"}`),
-            appId: "sunyu-check",
-            cols: {
-                todo: [
-                    { 
-                        k: 'status', 
-                        l: '狀態', 
-                        w: '140px', 
-                        render: r => r.completed 
-                            // 已完成：螢幕顯示可點擊的按鈕，列印時顯示統一的勾選提示
-                            ? `<div class="print:hidden">
-                                 <button onclick="event.stopPropagation(); window.app.handlers.toggleTodoStatus('${r.id}', false)" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-bold bg-slate-100 text-slate-500 border border-slate-200 hover:bg-slate-200 transition-all cursor-pointer group w-full shadow-sm" title="點擊恢復為待處理">
-                                   <i class="ph-bold ph-check-square text-lg group-hover:scale-110 transition-transform"></i>已完成
-                                 </button>
-                               </div>
-                               <div class="hidden print:flex items-center gap-1.5 font-bold text-slate-800">
-                                 <div class="w-5 h-5 border-2 border-slate-800 rounded-sm flex items-center justify-center text-sm">V</div>完成請打勾
-                               </div>` 
-                            // 待處理：螢幕顯示可點擊的按鈕，列印時顯示統一的勾選提示
-                            : `<div class="print:hidden">
-                                 <button onclick="event.stopPropagation(); window.app.handlers.toggleTodoStatus('${r.id}', true)" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-bold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 hover:border-blue-300 transition-all shadow-sm cursor-pointer group w-full" title="點擊標記為完成">
-                                   <i class="ph-bold ph-square text-lg text-blue-500 group-hover:scale-110 transition-transform"></i>待處理
-                                 </button>
-                               </div>
-                               <div class="hidden print:flex items-center gap-1.5 font-bold text-slate-800">
-                                 <div class="w-5 h-5 border-2 border-slate-800 rounded-sm"></div>完成請打勾
-                               </div>` 
-                    },
-                    { k: 'productionId', l: '生產編號', w: '110px' }, 
-                    { k: 'assemblyNumber', l: '組裝編號', w: '110px' }, 
-                    { k: 'partNumber', l: '料號', w: '110px' }, 
-                    { k: 'modTypes', l: '修改類型', w: '160px', render: r => (r.modTypes || []).length > 0 ? (r.modTypes).map(t => `<span class="inline-block bg-indigo-50 text-indigo-700 text-xs px-2 py-1 rounded font-bold mr-1 mb-1 border border-indigo-100">${t}</span>`).join('') : '<span class="text-slate-300">-</span>' },
-                    { k: 'content', l: '修改內容', w: 'auto' },
-                    { k: 'date', l: '日期', w: '110px' },
-                    { k: 'actions', l: '操作', type: 'actions', w: '190px' }
-                ],
-                event: [
-                    { 
-                        k: 'closed', 
-                        l: '狀態', 
-                        w: '140px', 
-                        render: r => r.closed 
-                            // 已完成：螢幕顯示可點擊的按鈕，列印時顯示統一的勾選提示
-                            ? `<div class="print:hidden">
-                                 <button onclick="event.stopPropagation(); window.app.handlers.toggleEventStatus('${r.id}', false)" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-bold bg-slate-100 text-slate-500 border border-slate-200 hover:bg-slate-200 transition-all cursor-pointer group w-full shadow-sm" title="點擊恢復為待處理">
-                                   <i class="ph-bold ph-check-square text-lg group-hover:scale-110 transition-transform"></i>已完成
-                                 </button>
-                               </div>
-                               <div class="hidden print:flex items-center gap-1.5 font-bold text-slate-800">
-                                 <div class="w-5 h-5 border-2 border-slate-800 rounded-sm flex items-center justify-center text-sm">V</div>完成請打勾
-                               </div>` 
-                            // 待處理：螢幕顯示可點擊的按鈕，列印時顯示統一的勾選提示
-                            : `<div class="print:hidden">
-                                 <button onclick="event.stopPropagation(); window.app.handlers.toggleEventStatus('${r.id}', true)" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-bold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 hover:border-blue-300 transition-all shadow-sm cursor-pointer group w-full" title="點擊標記為完成">
-                                   <i class="ph-bold ph-square text-lg text-blue-500 group-hover:scale-110 transition-transform"></i>待處理
-                                 </button>
-                               </div>
-                               <div class="hidden print:flex items-center gap-1.5 font-bold text-slate-800">
-                                 <div class="w-5 h-5 border-2 border-slate-800 rounded-sm"></div>完成請打勾
-                               </div>` 
-                    },
-                    { k: 'date', l: '日期', w: '110px' }, 
-                    { k: 'matter', l: '事項內容', w: 'auto' }, 
-                    { k: 'personnel', l: '相關人員', w: '130px' },
-                    { k: 'expectedDate', l: '預計完成', w: '110px' }, 
-                    { k: 'note', l: '備註', w: '160px', render: r => `<div class="whitespace-pre-wrap break-words text-sm text-slate-500">${r.note || ''}</div>` },
-                    { k: 'actions', l: '操作', type: 'actions', w: '220px' } 
-                ],
-                feedback: [
-                    { k: 'feedbackType', l: '類型', w: '130px', render: r => `<span class="px-3 py-1.5 rounded text-sm bg-slate-100 text-slate-700 font-bold border border-slate-200">${r.feedbackType}</span>` }, 
-                    { k: 'problem', l: '問題描述', w: '40%' }, 
-                    { k: 'solution', l: '解決方案', w: 'auto' },
-                    { k: 'status', l: '狀態', w: '110px', render: r => r.status === '已結案' ? '<span class="text-green-600 font-bold text-base">已結案</span>' : '<span class="text-amber-500 font-bold text-base">處理中</span>' }, 
-                    { k: 'actions', l: '操作', type: 'actions', w: '110px' }
-                ]
-            }
+            appId: "sunyu-check"
         };
 
         const utils = {
@@ -383,9 +304,15 @@
                 d.setDate(d.getDate() + days);
                 return d.toISOString().split('T')[0];
             },
+            getDeepLink: (taskId, tab = 'gantt') => {
+                const url = new URL(window.location.href.split('?')[0]);
+                url.searchParams.set('tab', tab);
+                url.searchParams.set('taskId', taskId);
+                return url.toString();
+            },
             openGoogleCalendar: (title, details, startStr, endStr) => {
                 const start = startStr.replace(/-/g, '');
-                const endD = new Date(endStr);
+                const endD = new Date(endStr || startStr);
                 endD.setDate(endD.getDate() + 1);
                 const end = endD.toISOString().split('T')[0].replace(/-/g, '');
                 const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${start}/${end}&details=${encodeURIComponent(details)}`;
@@ -394,7 +321,7 @@
             },
             generateICS: (title, details, startStr, endStr) => {
                 const startDay = startStr.replace(/-/g, '');
-                const endD = new Date(endStr);
+                const endD = new Date(endStr || startStr);
                 endD.setDate(endD.getDate() + 1);
                 const endDay = endD.toISOString().split('T')[0].replace(/-/g, '');
                 const icsContent = `BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:${startDay}\nDTEND;VALUE=DATE:${endDay}\nSUMMARY:${title}\nDESCRIPTION:${details.replace(/\n/g, '\\n')}\nEND:VEVENT\nEND:VCALENDAR`;
@@ -434,7 +361,6 @@
                             }
                         } catch (e) {
                             console.error('Auth error, fallback:', e);
-                            // 即使失敗也執行 resolve 以避免無限轉圈
                             resolve(null);
                         }
                     };
@@ -444,15 +370,12 @@
                         this.user = u;
                         if(u) {
                             this.coll = collection(this.db, `/artifacts/${CONFIG.appId}/public/data/sharedTodoItems`);
-                            if(utils.$('#auth-status')) utils.$('#auth-status').textContent = `使用者: ${this.user.uid.slice(0,4)}..`;
+                            if(utils.$('#auth-status')) utils.$('#auth-status').textContent = `連線中 (${this.user.uid.slice(0,4)})`;
                             resolve(this.user);
                         }
                     });
 
-                    // 加入防呆機制：如果 5 秒後 Auth 還沒回應，強制解除載入畫面
-                    setTimeout(() => {
-                        resolve(this.user || null);
-                    }, 5000);
+                    setTimeout(() => { resolve(this.user || null); }, 5000);
                 });
             }
             sub(cb) {
@@ -474,7 +397,7 @@
             async update(id, data) { if(!this.user) return; await updateDoc(doc(this.coll, id), data); }
             async del(id) { 
                 if(!this.user) return;
-                if(confirm('確定要刪除此項目嗎？如果這是父任務，建議先移除子任務的關聯。')) { 
+                if(confirm('確定要刪除此項目嗎？')) { 
                     await deleteDoc(doc(this.coll, id)); 
                     utils.toast('已刪除', '🗑️'); 
                     return true;
@@ -513,7 +436,6 @@
         };
         window.modal = modal;
 
-        // 監聽列印事件，即時注入當下時間
         window.addEventListener('beforeprint', () => {
             const now = new Date();
             const timeString = now.toLocaleString('zh-TW', { 
@@ -525,51 +447,7 @@
         });
 
         const renderer = {
-            table(items, cols, type) {
-                if (!items.length) return `
-                    <div class="flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-slate-300">
-                        <i class="ph ph-tray text-6xl text-slate-300 mb-4"></i>
-                        <div class="text-slate-500 font-medium text-lg">目前尚無資料</div>
-                        <button onclick="window.app.openEditModal('${type}')" class="mt-4 text-indigo-600 font-bold hover:underline text-base">新增第一筆${window.app.getTypeName(type)}</button>
-                    </div>`;
-                return `
-                <div class="overflow-hidden border border-slate-200 rounded-xl shadow-sm bg-white">
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-slate-200">
-                            <thead class="bg-slate-200"><tr>${cols.map(c => `<th class="px-6 py-4 text-left text-sm font-bold text-slate-700 uppercase tracking-wider">${c.l}</th>`).join('')}</tr></thead>
-                            <tbody class="divide-y divide-slate-100 bg-white">
-                                ${items.map(item => {
-                                    // 判斷是否為已完成/結案狀態，若是則將該行變灰且沉底，列印時隱藏
-                                    const isDone = item.completed || item.closed || item.status === '已結案';
-                                    return `
-                                    <tr class="hover:bg-slate-50 transition-colors group ${isDone ? 'opacity-50 bg-slate-50/50 grayscale print:hidden' : ''}">
-                                        ${cols.map(c => {
-                                            if (c.type === 'actions') return `
-                                                <td class="px-6 py-4 whitespace-nowrap text-base font-medium opacity-0 group-hover:opacity-100 transition-opacity print:hidden">
-                                                    <div class="flex items-center gap-2">
-                                                        <button onclick="window.app.handlers.edit('${type}', '${item.id}')" class="text-indigo-600 hover:text-indigo-800 transition-colors p-1.5 rounded hover:bg-indigo-50" title="編輯"><i class="ph-bold ph-pencil-simple text-xl"></i></button>
-                                                        <button onclick="window.app.handlers.del('${item.id}')" class="text-red-600 hover:text-red-800 transition-colors p-1.5 rounded hover:bg-red-50" title="刪除"><i class="ph-bold ph-trash text-xl"></i></button>
-                                                        ${type === 'todo' ? `
-                                                            <div class="h-5 w-px bg-slate-300 mx-1"></div>
-                                                            <button onclick="window.app.handlers.addToCalendar('${item.id}', 'todo')" class="text-blue-600 hover:text-blue-800 transition-colors p-1.5 rounded hover:bg-blue-50" title="加入行事曆"><i class="ph-bold ph-calendar-plus text-xl"></i></button>
-                                                        ` : ''}
-                                                        ${type === 'event' ? `
-                                                            <div class="h-5 w-px bg-slate-300 mx-1"></div>
-                                                            <button onclick="window.app.handlers.addToCalendar('${item.id}', 'event')" class="text-blue-600 hover:text-blue-800 transition-colors p-1.5 rounded hover:bg-blue-50" title="加入行事曆"><i class="ph-bold ph-calendar-plus text-xl"></i></button>
-                                                            <button onclick="window.app.handlers.toGantt('${item.id}')" class="text-emerald-600 hover:text-emerald-800 font-bold bg-emerald-50 px-2 py-1.5 rounded border border-emerald-200 text-sm flex items-center gap-1"><i class="ph-bold ph-plus"></i>排程</button>
-                                                        ` : ''}
-                                                    </div>
-                                                </td>`;
-                                            return `<td class="px-6 py-4 text-base text-slate-700" style="${c.w ? `min-width:${c.w}`:''}">${c.render ? c.render(item) : (item[c.k] || '<span class="text-slate-300">-</span>')}</td>`;
-                                        }).join('')}
-                                    </tr>
-                                `}).join('')}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>`;
-            },
-            form(fields, type) {
+            form(fields) {
                 return fields.map(f => `
                     <div class="mb-5">
                         <label class="block text-base font-bold text-slate-700 mb-2">${f.label}</label>
@@ -581,20 +459,92 @@
                                 return `<option value="${val}" ${isSelected ? 'selected' : ''}>${lbl}</option>`;
                             }).join('')}</select><div class="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-gray-500"><i class="ph-bold ph-caret-down text-lg"></i></div></div>`
                             : f.type === 'textarea' 
-                                ? `<textarea name="${f.name}" rows="4" class="w-full border border-slate-300 rounded-lg p-3 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none font-medium text-slate-700 text-base transition-colors" placeholder="請輸入${f.label}...">${f.val||''}</textarea>`
-                                : f.type === 'checkboxes'
-                                    ? `<div class="flex flex-wrap gap-2 mt-1">
-                                        ${f.opts.map(o => `
-                                            <label class="flex items-center gap-2 cursor-pointer hover:bg-slate-100 px-3 py-2 rounded-lg transition-colors border border-slate-200 hover:border-slate-300 bg-white shadow-sm">
-                                                <input type="checkbox" name="${f.name}" value="${o}" ${(f.val||[]).includes(o)?'checked':''} class="rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 w-4 h-4">
-                                                <span class="text-sm font-bold text-slate-700">${o}</span>
-                                            </label>
-                                        `).join('')}
-                                       </div>`
-                                    : `<input type="${f.type||'text'}" name="${f.name}" class="w-full border border-slate-300 rounded-lg p-3 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none font-medium text-slate-700 text-base transition-colors" value="${f.val||''}" placeholder="${f.placeholder||''}">`
+                                ? `<textarea name="${f.name}" rows="4" class="w-full border border-slate-300 rounded-lg p-3 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none font-medium text-slate-700 text-base transition-colors" placeholder="${f.placeholder || '請輸入' + f.label + '...'}">${f.val||''}</textarea>`
+                                : `<input type="${f.type||'text'}" name="${f.name}" class="w-full border border-slate-300 rounded-lg p-3 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none font-medium text-slate-700 text-base transition-colors" value="${f.val||''}" placeholder="${f.placeholder||''}">`
                         }
                     </div>
                 `).join('');
+            },
+            memoBoard(items, filterTag = '全部', showConverted = false) {
+                const tags = ['全部', '外包採購', '設計變更', '客戶溝通', '一般備忘'];
+                const tagColors = {
+                    '外包採購': 'bg-purple-100 text-purple-700 border-purple-200',
+                    '設計變更': 'bg-rose-100 text-rose-700 border-rose-200',
+                    '客戶溝通': 'bg-sky-100 text-sky-700 border-sky-200',
+                    '一般備忘': 'bg-amber-100 text-amber-800 border-amber-200'
+                };
+
+                let filtered = items.filter(i => showConverted ? true : !i.convertedToGantt);
+                if (filterTag !== '全部') {
+                    filtered = filtered.filter(i => (i.tag || '一般備忘') === filterTag);
+                }
+                filtered.sort((a, b) => (a.convertedToGantt === b.convertedToGantt ? 0 : a.convertedToGantt ? 1 : -1));
+
+                const filterBar = `
+                    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm no-print">
+                        <div class="flex flex-wrap items-center gap-2">
+                            ${tags.map(t => `
+                                <button onclick="window.app.setMemoFilter('${t}')" class="px-3.5 py-1.5 rounded-lg text-sm font-bold transition-all ${filterTag === t ? 'bg-indigo-600 text-white shadow' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${t}</button>
+                            `).join('')}
+                        </div>
+                        <label class="flex items-center gap-2 text-sm font-bold text-slate-600 cursor-pointer">
+                            <input type="checkbox" onchange="window.app.toggleShowConvertedMemo(this.checked)" ${showConverted ? 'checked' : ''} class="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                            顯示已轉排程項目
+                        </label>
+                    </div>
+                `;
+
+                if (!filtered.length) {
+                    return filterBar + `
+                        <div class="flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-slate-300 mt-4">
+                            <i class="ph ph-notepad text-6xl text-slate-300 mb-4"></i>
+                            <div class="text-slate-500 font-medium text-lg">目前沒有待處理的備忘錄</div>
+                            <button onclick="window.app.openEditModal('memo')" class="mt-4 px-5 py-2.5 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700 transition-colors">新增一則備忘</button>
+                        </div>`;
+                }
+
+                const cards = filtered.map(item => {
+                    const tag = item.tag || '一般備忘';
+                    const badgeClass = tagColors[tag] || tagColors['一般備忘'];
+                    const isConverted = !!item.convertedToGantt;
+                    const isHighlighted = window.app.highlightedTaskId === item.id;
+
+                    return `
+                    <div id="memo-card-${item.id}" class="bg-white rounded-xl border ${isConverted ? 'border-slate-200 opacity-65 bg-slate-50' : 'border-slate-200 hover:border-indigo-300 shadow-sm hover:shadow-md'} ${isHighlighted ? 'highlight-target-card' : ''} p-5 flex flex-col justify-between transition-all">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-3">
+                                <span class="px-2.5 py-1 rounded-md text-xs font-bold border ${badgeClass}">${tag}</span>
+                                <div class="flex items-center gap-2 text-xs text-slate-400 font-mono">
+                                    ${item.targetDate ? `<span class="flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-0.5 rounded"><i class="ph-bold ph-calendar-blank"></i> ${item.targetDate}</span>` : ''}
+                                    ${isConverted ? `<span class="bg-emerald-100 text-emerald-700 font-sans font-bold px-2 py-0.5 rounded flex items-center gap-1"><i class="ph-bold ph-check-circle"></i> 已轉排程</span>` : ''}
+                                </div>
+                            </div>
+                            <div class="text-slate-800 font-bold text-base whitespace-pre-wrap break-words mb-3 leading-relaxed">${item.content || '（無內容）'}</div>
+                        </div>
+
+                        <div>
+                            ${item.assignee ? `<div class="text-xs text-slate-500 mb-3 flex items-center gap-1.5"><i class="ph-bold ph-user text-slate-400"></i> 相關人員：<span class="font-bold text-slate-700">${item.assignee}</span></div>` : ''}
+                            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 no-print">
+                                <div class="flex items-center gap-1">
+                                    <button onclick="window.app.handlers.edit('memo', '${item.id}')" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="編輯"><i class="ph-bold ph-pencil-simple text-lg"></i></button>
+                                    <button onclick="window.app.handlers.addToCalendar('${item.id}', 'memo')" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="加入 Google 日曆"><i class="ph-bold ph-calendar-plus text-lg"></i></button>
+                                    <button onclick="window.app.handlers.del('${item.id}')" class="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="刪除"><i class="ph-bold ph-trash text-lg"></i></button>
+                                </div>
+                                ${isConverted && item.linkedGanttId ? `
+                                    <button onclick="window.app.focusGanttTask('${item.linkedGanttId}')" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-lg transition-colors flex items-center gap-1">
+                                        <i class="ph-bold ph-arrow-square-out"></i> 查看排程
+                                    </button>
+                                ` : `
+                                    <button onclick="window.app.openPromoteMemoModal('${item.id}')" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition-colors flex items-center gap-1.5">
+                                        <i class="ph-bold ph-chart-bar"></i> 轉入排程
+                                    </button>
+                                `}
+                            </div>
+                        </div>
+                    </div>`;
+                }).join('');
+
+                return filterBar + `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">${cards}</div>`;
             }
         };
 
@@ -800,11 +750,12 @@
                     const width = Math.max(1, visualDuration) * this.zoom;
                     const isOverdue = t.progress < 100 && end < today && !t.isSummary && !t.suspended;
                     const isOutOfView = (end < timelineDays[0].date) || (start > timelineDays[timelineDays.length-1].date);
+                    const isHighlighted = window.app.highlightedTaskId === t.id;
                     
                     let barColor = t.isSummary ? 'is-parent' : (t.progress == 100 ? 'bg-emerald-500' : (isOverdue ? 'bg-rose-500' : 'bg-indigo-600'));
                     
                     let barHTML = (!t.suspended && !isOutOfView) ? `
-                        <div class="gantt-bar ${barColor} group-hover:shadow-md" style="left:${left}px; width:${width - 6}px;" onmousedown="window.app.gantt.handleBarDragStart(event, '${t.id}', ${!!t.isSummary})">
+                        <div class="gantt-bar ${barColor} ${isHighlighted ? 'highlight-target-bar' : ''} group-hover:shadow-md" style="left:${left}px; width:${width - 6}px;" onmousedown="window.app.gantt.handleBarDragStart(event, '${t.id}', ${!!t.isSummary})">
                             ${!t.isSummary ? `<div class="h-full bg-white/20 absolute left-0 top-0 bottom-0" style="width:${t.progress}%"></div><span class="truncate px-2 relative drop-shadow-md text-xs">${t.progress}%</span>` : ''}
                             ${isOverdue ? '<span class="absolute -right-1 -top-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white animate-pulse"></span>' : ''}
                             <div class="gantt-tooltip">
@@ -817,8 +768,8 @@
                         </div>` : '';
 
                     rowsHTML += `
-                    <div class="contents group hover:bg-slate-50">
-                        <div class="gantt-row grid bg-white items-center sticky-left ${t.isSummary ? 'is-parent-row' : ''}" style="grid-template-columns: ${gridTemplate};" draggable="true" ondragstart="window.app.gantt.handleDragStart(event, '${t.id}')" ondragover="window.app.gantt.handleDragOver(event, '${t.id}')" ondrop="window.app.gantt.handleDrop(event, '${t.id}')">
+                    <div class="contents group hover:bg-slate-50" id="gantt-row-${t.id}">
+                        <div class="gantt-row grid bg-white items-center sticky-left ${t.isSummary ? 'is-parent-row' : ''} ${isHighlighted ? 'highlight-target-row' : ''}" style="grid-template-columns: ${gridTemplate};" draggable="true" ondragstart="window.app.gantt.handleDragStart(event, '${t.id}')" ondragover="window.app.gantt.handleDragOver(event, '${t.id}')" ondrop="window.app.gantt.handleDrop(event, '${t.id}')">
                             <div class="px-2 text-sm text-center font-bold text-slate-400 h-full flex items-center justify-center gantt-cell-border draggable-handle cursor-grab"><i class="ph-bold ph-dots-six-vertical text-lg"></i></div>
                             <div class="px-2 gantt-cell-border flex items-center h-full overflow-hidden relative group/namecol">
                                 <div style="width:${t.level * 18}px" class="flex-shrink-0"></div>
@@ -828,7 +779,7 @@
                                 </div>
                                 <textarea class="flex-1 w-0 min-w-[30px] mx-2 text-[13px] bg-transparent border border-transparent hover:bg-slate-100 hover:border-slate-200 focus:bg-white focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 rounded px-1.5 py-0.5 outline-none text-slate-600 placeholder:text-slate-300 transition-all z-20 inline-note-textarea print:hidden" placeholder="新增備註" onclick="event.stopPropagation();" onchange="window.app.handlers.updateNote('${t.id}', this.value)" onkeydown="if(event.key === 'Escape') this.blur();">${t.note || ''}</textarea>
                                 <div class="hidden print:block flex-1 w-0 min-w-[30px] mx-2 text-[13px] text-slate-700 py-1 whitespace-pre-wrap break-words">${t.note || ''}</div>
-                                <button onclick="event.stopPropagation(); window.app.handlers.addToCalendar('${t.id}', 'gantt')" class="text-indigo-500 hover:text-indigo-700 z-20 transition-colors flex-shrink-0 print:hidden" title="加入行事曆"><i class="ph-bold ph-calendar-plus"></i></button>
+                                <button onclick="event.stopPropagation(); window.app.handlers.addToCalendar('${t.id}', 'gantt')" class="text-indigo-500 hover:text-indigo-700 z-20 transition-colors flex-shrink-0 print:hidden" title="加入 Google 行事曆（含定位連結）"><i class="ph-bold ph-calendar-plus text-lg"></i></button>
                                 ${t.suspended ? '<i class="ph-fill ph-pause-circle text-red-500 ml-1 text-lg flex-shrink-0"></i>' : ''}
                                 <div class="col-resizer" onmousedown="window.app.gantt.startResize(event)"></div>
                             </div>
@@ -841,7 +792,6 @@
                             </div>
                             <div class="px-2 text-sm text-center gantt-cell-border truncate text-slate-600 h-full flex items-center justify-center">${t.assignee ? `<span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200 font-medium">${t.assignee.slice(0,3)}</span>` : '-'}</div>
                             
-                            <!-- 新增：進度欄位行內點擊編輯 -->
                             ${this.showProgressCol ? `
                             <div class="px-2 text-xs text-center flex items-center justify-center gantt-cell-border h-full relative group/prog">
                                 ${t.suspended ? '-' : (t.isSummary ? `
@@ -854,7 +804,7 @@
                                 `)}
                             </div>` : ''}
                         </div>
-                        <div class="relative min-h-[48px] h-full border-b border-slate-100 bg-white group-hover:bg-slate-50/50 gantt-timeline-row">
+                        <div class="relative min-h-[48px] h-full border-b border-slate-100 bg-white group-hover:bg-slate-50/50 gantt-timeline-row ${isHighlighted ? 'highlight-target-row' : ''}">
                             ${timelineDays.map((td, i) => `<div class="absolute top-0 bottom-0 border-r border-slate-100/50 ${td.isWeekend ? 'weekend' : ''} ${td.date.toDateString() === today.toDateString() ? 'bg-red-50/20' : ''}" style="left:${i * this.zoom}px; width:${this.zoom}px; z-index: 0;"></div>`).join('')}
                             ${barHTML}
                         </div>
@@ -923,24 +873,89 @@
         }
 
         const app = {
-            data: [], currentTab: 'todo', gantt: new GanttManager(),
+            data: [], 
+            currentTab: 'gantt', 
+            gantt: new GanttManager(),
+            memoFilterTag: '全部',
+            showConvertedMemo: false,
+            highlightedTaskId: null,
+            initialUrlHandled: false,
+
             init() {
+                const params = new URLSearchParams(window.location.search);
+                const urlTab = params.get('tab');
+                if (urlTab && ['gantt', 'memo'].includes(urlTab)) {
+                    this.currentTab = urlTab;
+                }
+
                 db.init().then(() => {
                     db.sub(data => {
                         this.data = data;
-                        utils.$('#loading').classList.add('opacity-0'); setTimeout(() => utils.$('#loading').classList.add('hidden'), 500);
+                        utils.$('#loading').classList.add('opacity-0'); 
+                        setTimeout(() => utils.$('#loading').classList.add('hidden'), 500);
+                        
+                        this.updateMemoBadge();
                         this.render();
+
+                        // 處理網址參數雙向定位（只執行一次）
+                        if (!this.initialUrlHandled) {
+                            this.initialUrlHandled = true;
+                            const targetId = params.get('taskId');
+                            if (targetId) {
+                                setTimeout(() => {
+                                    if (this.currentTab === 'memo') {
+                                        this.focusMemoCard(targetId);
+                                    } else {
+                                        this.focusGanttTask(targetId);
+                                    }
+                                }, 150);
+                            }
+                        }
                     });
                 });
+
                 window.app = this;
+                this.switchTab(this.currentTab);
+
                 this.handlers = {
                     del: async (id) => { if(await db.del(id)) window.modal.close(); },
                     edit: (type, id) => this.openEditModal(type, id),
-                    toGantt: async (eventId) => {
-                        const event = this.data.find(i => i.id === eventId);
-                        const duration = 3; 
-                        await db.add({ type: 'gantt', name: `[事件] ${event.matter}`, assignee: event.personnel, start: event.date, duration, progress: 0, order: 99, note: event.note || '' });
-                        this.switchTab('gantt');
+                    quickAddMemo: async () => {
+                        const input = utils.$('#quick-sidebar-memo');
+                        const content = input.value.trim();
+                        if (!content) return;
+                        input.value = '';
+                        await db.add({
+                            type: 'memo',
+                            tag: '一般備忘',
+                            content,
+                            targetDate: utils.date(),
+                            assignee: '',
+                            convertedToGantt: false
+                        });
+                    },
+                    promoteMemoToGantt: async (memoId) => {
+                        const form = utils.$('#promote-form');
+                        const payload = Object.fromEntries(new FormData(form));
+                        const newGanttId = await db.add({
+                            type: 'gantt',
+                            name: payload.name || '未命名任務',
+                            parentId: payload.parentId === '' ? null : payload.parentId,
+                            assignee: payload.assignee || '',
+                            start: payload.start || utils.date(),
+                            duration: parseInt(payload.duration) || 1,
+                            progress: 0,
+                            order: 99,
+                            note: payload.note || '',
+                            fromMemoId: memoId
+                        }, true);
+
+                        if (newGanttId) {
+                            await db.update(memoId, { convertedToGantt: true, linkedGanttId: newGanttId });
+                            window.modal.close();
+                            utils.toast('已轉入周計畫排程！', '🚀');
+                            this.focusGanttTask(newGanttId);
+                        }
                     },
                     updateNote: async (id, note) => { try { await db.update(id, { note }); } catch(e) { utils.toast('備註更新失敗', '❌'); } },
                     updateField: async (id, field, value) => {
@@ -951,36 +966,33 @@
                             utils.toast(`已更新${field === 'start' ? '開始日期' : (field === 'duration' ? '天數' : '進度')}`);
                         } catch(e) { utils.toast('更新失敗，請確認權限', '❌'); }
                     },
-                    toggleTodoStatus: async (id, isCompleted) => {
-                        try {
-                            await db.update(id, { completed: isCompleted });
-                            utils.toast(isCompleted ? '項目已標記為完成' : '項目已恢復為待處理');
-                        } catch(e) {
-                            console.error(e);
-                            utils.toast('狀態更新失敗', '❌');
-                        }
-                    },
-                    toggleEventStatus: async (id, isClosed) => {
-                        try {
-                            await db.update(id, { closed: isClosed });
-                            utils.toast(isClosed ? '事件已完成' : '事件已恢復為待處理');
-                        } catch(e) {
-                            console.error(e);
-                            utils.toast('狀態更新失敗', '❌');
-                        }
-                    },
                     addToCalendar: (id, type) => {
                         const item = this.data.find(i => i.id === id);
                         if (!item) return;
+                        const deepLink = utils.getDeepLink(id, type);
                         let title = '', details = '', start = '', end = '';
-                        if (type === 'todo') { title = `[待修改] ${item.productionId || ''} ${item.partNumber || ''}`; details = `組裝編號: ${item.assemblyNumber || '-'}\n修改類型: ${(item.modTypes || []).join(', ')}\n修改內容: ${item.content || ''}`; start = item.date; end = start; }
-                        else if (type === 'event') { title = `[工廠] ${item.matter}`; details = `人員: ${item.personnel}\n預計完成: ${item.expectedDate || '-'}\n備註: ${item.note || ''}`; start = item.date; end = item.expectedDate || start; }
-                        else if (type === 'gantt') { title = `[排程] ${item.name}`; details = `負責人: ${item.assignee||'-'}\n進度: ${item.progress}%`; start = item.start; end = utils.addWorkingDays(item.start, item.duration); }
+
+                        if (type === 'gantt') { 
+                            title = `[排程] ${item.name}`; 
+                            details = `負責人: ${item.assignee || '-'}\n進度: ${item.progress}%\n備註: ${item.note || '-'}\n\n🔗 點擊開啟排程系統並定位此任務：\n${deepLink}`; 
+                            start = item.start; 
+                            end = utils.addWorkingDays(item.start, item.duration); 
+                        } else if (type === 'memo') {
+                            title = `[備忘] ${item.content.slice(0, 25)}${item.content.length > 25 ? '...' : ''}`;
+                            details = `分類: ${item.tag || '一般備忘'}\n相關人員: ${item.assignee || '-'}\n內容:\n${item.content}\n\n🔗 點擊開啟備忘錄並定位此卡片：\n${deepLink}`;
+                            start = item.targetDate || utils.date();
+                            end = start;
+                        }
+
                         const html = `
                             <div class="flex flex-col gap-4 py-2">
+                                <div class="p-3 bg-indigo-50 border border-indigo-100 rounded-lg text-xs text-indigo-800 flex items-start gap-2">
+                                    <i class="ph-bold ph-link text-base mt-0.5 flex-shrink-0"></i>
+                                    <div>已自動內嵌<b>雙向定位網址</b>：日後從 Google 日曆點擊該連結，系統會自動開啟並高亮閃爍此項目。</div>
+                                </div>
                                 <button id="btn-google-calendar" class="w-full flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl hover:bg-blue-50 transition-all text-left shadow-sm">
                                     <div class="w-10 h-10 rounded-full bg-white shadow flex items-center justify-center flex-shrink-0"><img src="https://upload.wikimedia.org/wikipedia/commons/a/a5/Google_Calendar_icon_%282020%29.svg" class="w-6 h-6"></div>
-                                    <div><div class="font-bold text-slate-800 text-lg">Google 日曆</div><div class="text-sm text-slate-500">在瀏覽器中開啟並加入</div></div>
+                                    <div><div class="font-bold text-slate-800 text-lg">Google 日曆</div><div class="text-sm text-slate-500">在瀏覽器中開啟並加入（含回跳連結）</div></div>
                                 </button>
                                 <button id="btn-apple-calendar" class="w-full flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-all text-left shadow-sm">
                                     <div class="w-10 h-10 rounded-full bg-slate-800 text-white flex items-center justify-center flex-shrink-0"><i class="ph-fill ph-apple-logo text-2xl"></i></div>
@@ -1005,89 +1017,216 @@
                         const formData = new FormData(form);
                         const payload = Object.fromEntries(formData);
 
-                        if(type === 'todo') {
-                            payload.modTypes = formData.getAll('modTypes'); 
-                            payload.completed = form.querySelector('[name=completed]')?.checked || false; 
-                        } else if(type === 'gantt') { 
+                        if(type === 'gantt') { 
                             payload.duration = parseInt(payload.duration)||1; 
                             payload.progress = parseInt(payload.progress)||0; 
                             payload.order = parseInt(payload.order)||0; 
                             if (payload.parentId === "") payload.parentId = null; 
                             payload.suspended = form.querySelector('[name=suspended]')?.checked || false; 
-                        } else if(type==='event') {
-                            payload.closed = form.querySelector('[name=closed]')?.checked || false; 
+                        } else if (type === 'memo') {
+                            if (!id) payload.convertedToGantt = false;
                         }
 
                         try { id ? await db.update(id, payload) : await db.add({ type, ...payload }); window.modal.close(); } catch(e) { utils.toast('儲存失敗', '❌'); }
                     }
                 };
             },
+            updateMemoBadge() {
+                const activeMemos = this.data.filter(i => i.type === 'memo' && !i.convertedToGantt).length;
+                const badge = utils.$('#memo-badge');
+                if (badge) {
+                    badge.textContent = activeMemos;
+                    activeMemos > 0 ? badge.classList.remove('hidden') : badge.classList.add('hidden');
+                }
+            },
+            setMemoFilter(tag) {
+                this.memoFilterTag = tag;
+                this.render();
+            },
+            toggleShowConvertedMemo(checked) {
+                this.showConvertedMemo = checked;
+                this.render();
+            },
+            focusGanttTask(taskId) {
+                const task = this.data.find(t => t.id === taskId && t.type === 'gantt');
+                if (!task) {
+                    utils.toast('找不到對應的排程任務（可能已刪除）', '⚠️');
+                    return;
+                }
+
+                // 1. 自動展開所有上層父任務，確保該列可見
+                let curr = task;
+                let guard = 0;
+                while (curr && curr.parentId && guard < 20) {
+                    this.gantt.collapsedRows.delete(curr.parentId);
+                    curr = this.data.find(t => t.id === curr.parentId);
+                    guard++;
+                }
+
+                // 2. 確保篩選器沒有把該任務隱藏
+                if (this.gantt.filterAssignee && task.assignee !== this.gantt.filterAssignee) {
+                    this.gantt.filterAssignee = '';
+                }
+                if (this.gantt.hideCompleted && parseInt(task.progress) === 100) {
+                    this.gantt.hideCompleted = false;
+                }
+
+                // 3. 將時間軸跳轉至任務開始日期前 2 天
+                if (task.start) {
+                    const d = new Date(task.start);
+                    d.setDate(d.getDate() - 2);
+                    this.gantt.viewStart = d;
+                }
+
+                this.highlightedTaskId = taskId;
+                this.switchTab('gantt');
+                utils.toast(`已定位任務：${task.name}`, '🎯');
+
+                // 4. 捲動畫面至該任務列
+                requestAnimationFrame(() => {
+                    const rowEl = document.getElementById(`gantt-row-${taskId}`);
+                    if (rowEl && rowEl.firstElementChild) {
+                        rowEl.firstElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                });
+
+                // 5. 4.5 秒後清除閃爍標記並清理 URL 參數
+                setTimeout(() => {
+                    this.highlightedTaskId = null;
+                    this.render();
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                }, 4500);
+            },
+            focusMemoCard(memoId) {
+                const memo = this.data.find(m => m.id === memoId && m.type === 'memo');
+                if (!memo) {
+                    utils.toast('找不到對應的備忘錄（可能已刪除）', '⚠️');
+                    return;
+                }
+                if (memo.convertedToGantt) this.showConvertedMemo = true;
+                this.memoFilterTag = '全部';
+                this.highlightedTaskId = memoId;
+                this.switchTab('memo');
+                utils.toast('已定位至對應備忘錄', '🎯');
+
+                requestAnimationFrame(() => {
+                    const cardEl = document.getElementById(`memo-card-${memoId}`);
+                    if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
+
+                setTimeout(() => {
+                    this.highlightedTaskId = null;
+                    this.render();
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                }, 4500);
+            },
             switchTab(tab) {
                 this.currentTab = tab;
                 document.body.setAttribute('data-print-tab', tab); 
-                document.querySelectorAll('.nav-btn').forEach(b => { b.classList.remove('bg-slate-800', 'text-white', 'shadow-lg'); b.classList.add('text-slate-300', 'hover:bg-slate-800', 'hover:text-white'); });
+                document.querySelectorAll('.nav-btn').forEach(b => { 
+                    b.classList.remove('bg-slate-800', 'text-white', 'shadow-lg'); 
+                    b.classList.add('text-slate-300', 'hover:bg-slate-800', 'hover:text-white'); 
+                });
                 const activeBtn = utils.$(`button[data-tab="${tab}"]`);
-                activeBtn.classList.add('bg-slate-800', 'text-white', 'shadow-lg'); activeBtn.classList.remove('text-slate-300');
-                utils.$('#page-title').innerHTML = `<span class="w-1.5 h-7 bg-indigo-500 rounded-full"></span>${activeBtn.textContent.trim()}`;
+                if (activeBtn) {
+                    activeBtn.classList.add('bg-slate-800', 'text-white', 'shadow-lg'); 
+                    activeBtn.classList.remove('text-slate-300');
+                }
+                
+                const titleMap = { gantt: '周計畫排程', memo: '快速備忘錄' };
+                utils.$('#page-title').innerHTML = `<span class="w-1.5 h-7 bg-indigo-500 rounded-full"></span>${titleMap[tab]}`;
                 
                 const btnClass = "bg-indigo-600 text-white px-5 py-2.5 rounded-lg hover:bg-indigo-700 shadow-md transition-all flex items-center gap-2 text-base font-bold";
-                utils.$('#header-actions').innerHTML = `<button onclick="window.app.openEditModal('${tab}')" class="${btnClass}"><i class="ph-bold ph-plus text-lg"></i> 新增${tab==='gantt'?'任務':'項目'}</button>`;
+                utils.$('#header-actions').innerHTML = `<button onclick="window.app.openEditModal('${tab}')" class="${btnClass}"><i class="ph-bold ph-plus text-lg"></i> 新增${tab === 'gantt' ? '任務' : '備忘'}</button>`;
                 this.render();
             },
             render() {
                 const view = utils.$(`#view-${this.currentTab}`);
+                if (!view) return;
                 let scrollTop = 0, scrollLeft = 0;
-                if (view && !view.classList.contains('hidden')) { scrollTop = view.scrollTop; scrollLeft = view.scrollLeft; }
-                document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden')); view.classList.remove('hidden');
+                if (!view.classList.contains('hidden')) { scrollTop = view.scrollTop; scrollLeft = view.scrollLeft; }
+                document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden')); 
+                view.classList.remove('hidden');
                 
-                let items = this.data.filter(i => i.type === this.currentTab);
+                const items = this.data.filter(i => i.type === this.currentTab);
                 
-                if (this.currentTab === 'todo') {
-                    items.sort((a, b) => (a.completed === b.completed ? 0 : a.completed ? 1 : -1));
-                } else if (this.currentTab === 'event') {
-                    items.sort((a, b) => (a.closed === b.closed ? 0 : a.closed ? 1 : -1));
-                } else if (this.currentTab === 'feedback') {
-                    items.sort((a, b) => (a.status === '已結案' && b.status !== '已結案' ? 1 : a.status !== '已結案' && b.status === '已結案' ? -1 : 0));
-                }
-
-                if (['todo', 'event', 'feedback'].includes(this.currentTab)) {
-                    view.innerHTML = renderer.table(items, CONFIG.cols[this.currentTab], this.currentTab);
+                if (this.currentTab === 'gantt') { 
+                    this.gantt.render(items); 
+                } else if (this.currentTab === 'memo') {
+                    view.innerHTML = renderer.memoBoard(items, this.memoFilterTag, this.showConvertedMemo);
                     requestAnimationFrame(() => { view.scrollTop = scrollTop; view.scrollLeft = scrollLeft; });
-                } else if (this.currentTab === 'gantt') { this.gantt.render(items); }
+                }
+            },
+            openPromoteMemoModal(memoId) {
+                const memo = this.data.find(m => m.id === memoId);
+                if (!memo) return;
+
+                const potentialParents = this.data.filter(i => i.type === 'gantt');
+                const parentOpts = [{v: '', l: '無 (設為頂層專案/任務)'}, ...potentialParents.map(p => ({v: p.id, l: p.name}))];
+                const defaultName = memo.content.split('\n')[0].slice(0, 30);
+
+                const fields = [
+                    { label: '排程任務名稱', name: 'name', val: defaultName },
+                    { label: '歸屬父任務 (WBS 層級)', name: 'parentId', type: 'select', opts: parentOpts, val: '' },
+                    { label: '負責人', name: 'assignee', val: memo.assignee || '' },
+                    { label: '開始日期', name: 'start', type: 'date', val: memo.targetDate || utils.date() },
+                    { label: '預估工期 (工作天)', name: 'duration', type: 'number', val: 2 },
+                    { label: '任務備註 (自動帶入原備忘全文)', name: 'note', type: 'textarea', val: memo.content }
+                ];
+
+                window.modal.open(
+                    '將備忘錄轉入周計畫排程',
+                    `<form id="promote-form">${renderer.form(fields)}</form>`,
+                    `<button onclick="window.modal.close()" class="px-6 py-3 text-slate-600 font-bold hover:bg-slate-100 rounded-lg">取消</button>
+                     <button onclick="window.app.handlers.promoteMemoToGantt('${memoId}')" class="px-6 py-3 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 flex items-center gap-2"><i class="ph-bold ph-check"></i> 確認轉入排程</button>`
+                );
             },
             openEditModal(type, id = null) {
                 const item = id ? this.data.find(i => i.id === id) : {};
                 let fields = [];
-                if (type === 'todo') fields = [
-                    { label: '生產編號', name: 'productionId', val: item.productionId }, 
-                    { label: '組裝編號', name: 'assemblyNumber', val: item.assemblyNumber }, 
-                    { label: '料號', name: 'partNumber', val: item.partNumber }, 
-                    { label: '修改類型', name: 'modTypes', type: 'checkboxes', opts: ['改版', '換圖', 'BOM修改', '其他'], val: item.modTypes || [] },
-                    { label: '修改內容', name: 'content', type: 'textarea', val: item.content }, 
-                    { label: '建立日期', name: 'date', type: 'date', val: item.date || utils.date() }
-                ];
-                if (type === 'event') fields = [
-                    { label: '建立日期', name: 'date', type: 'date', val: item.date || utils.date() }, 
-                    { label: '事項內容', name: 'matter', val: item.matter }, 
-                    { label: '相關人員', name: 'personnel', val: item.personnel },
-                    { label: '預計完成日期', name: 'expectedDate', type: 'date', val: item.expectedDate || '' },
-                    { label: '備註', name: 'note', type: 'textarea', val: item.note }
-                ];
-                if (type === 'feedback') fields = [{ label: '反饋類型', name: 'feedbackType', type: 'select', opts: ['硬體','軟體','流程','其他'], val: item.feedbackType }, { label: '問題描述', name: 'problem', type: 'textarea', val: item.problem }, { label: '解決方案', name: 'solution', type: 'textarea', val: item.solution }];
-                if (type === 'gantt') {
-                    const potentialParents = this.data.filter(i => { if (i.type !== 'gantt' || i.id === id) return false; if (id) { let a = i, s = 0; while(a.parentId && s < 100) { if(a.parentId === id) return false; a = this.data.find(t => t.id === a.parentId); if(!a) break; s++; } } return true; });
-                    const parentOpts = [{v: '', l: '無 (設為頂層任務)'}, ...potentialParents.map(p => ({v: p.id, l: p.name}))];
-                    fields = [{ label: '任務名稱', name: 'name', val: item.name }, { label: '備註', name: 'note', type: 'textarea', val: item.note }, { label: '父任務', name: 'parentId', type: 'select', opts: parentOpts, val: item.parentId || '' }, { label: '負責人', name: 'assignee', val: item.assignee }, { label: '開始日期', name: 'start', type: 'date', val: item.start || utils.date() }, { label: '工期(天)', name: 'duration', type: 'number', val: item.duration || 1 }, { label: '進度(%)', name: 'progress', type: 'number', val: item.progress || 0 }, { label: '排序', name: 'order', type: 'number', val: item.order || 0 }];
-                }
                 let extraHtml = '';
-                if(type === 'todo' && id) extraHtml = `<div class="mt-4 p-4 bg-slate-50 rounded border border-slate-200"><label class="flex items-center gap-3 cursor-pointer"><input type="checkbox" name="completed" ${item.completed?'checked':''} class="w-5 h-5 text-indigo-600 rounded"> <span class="font-bold text-slate-700">已完成</span></label></div>`;
-                if(type === 'event' && id) extraHtml = `<div class="mt-4 p-4 bg-slate-50 rounded border border-slate-200"><label class="flex items-center gap-3 cursor-pointer"><input type="checkbox" name="closed" ${item.closed?'checked':''} class="w-5 h-5 text-indigo-600 rounded"> <span class="font-bold text-slate-700">已完成</span></label></div>`;
-                if(type === 'gantt') extraHtml = `<div class="mt-4 p-4 bg-red-50 rounded border border-red-100"><label class="flex items-center gap-3 cursor-pointer"><input type="checkbox" name="suspended" ${item.suspended?'checked':''} class="w-5 h-5 text-red-600 rounded"> <span class="font-bold text-red-700">暫緩實施 (不顯示於排程)</span></label></div>`;
+
+                if (type === 'memo') {
+                    fields = [
+                        { label: '分類標籤', name: 'tag', type: 'select', opts: ['一般備忘', '外包採購', '設計變更', '客戶溝通'], val: item.tag || '一般備忘' },
+                        { label: '備忘內容', name: 'content', type: 'textarea', val: item.content, placeholder: '輸入交辦事項、規格提醒或待追蹤細節...' },
+                        { label: '相關人員', name: 'assignee', val: item.assignee || '', placeholder: '例如：啟芳、俊銘、廠商名稱' },
+                        { label: '目標 / 提醒日期', name: 'targetDate', type: 'date', val: item.targetDate || utils.date() }
+                    ];
+                } else if (type === 'gantt') {
+                    const potentialParents = this.data.filter(i => { 
+                        if (i.type !== 'gantt' || i.id === id) return false; 
+                        if (id) { 
+                            let a = i, s = 0; 
+                            while(a.parentId && s < 100) { 
+                                if(a.parentId === id) return false; 
+                                a = this.data.find(t => t.id === a.parentId); 
+                                if(!a) break; 
+                                s++; 
+                            } 
+                        } 
+                        return true; 
+                    });
+                    const parentOpts = [{v: '', l: '無 (設為頂層任務)'}, ...potentialParents.map(p => ({v: p.id, l: p.name}))];
+                    fields = [
+                        { label: '任務名稱', name: 'name', val: item.name }, 
+                        { label: '備註', name: 'note', type: 'textarea', val: item.note }, 
+                        { label: '父任務', name: 'parentId', type: 'select', opts: parentOpts, val: item.parentId || '' }, 
+                        { label: '負責人', name: 'assignee', val: item.assignee }, 
+                        { label: '開始日期', name: 'start', type: 'date', val: item.start || utils.date() }, 
+                        { label: '工期(天)', name: 'duration', type: 'number', val: item.duration || 1 }, 
+                        { label: '進度(%)', name: 'progress', type: 'number', val: item.progress || 0 }, 
+                        { label: '排序', name: 'order', type: 'number', val: item.order || 0 }
+                    ];
+                    extraHtml = `<div class="mt-4 p-4 bg-red-50 rounded border border-red-100"><label class="flex items-center gap-3 cursor-pointer"><input type="checkbox" name="suspended" ${item.suspended?'checked':''} class="w-5 h-5 text-red-600 rounded"> <span class="font-bold text-red-700">暫緩實施 (不顯示於排程)</span></label></div>`;
+                }
 
                 const copyBtn = (id && type === 'gantt') ? `<button type="button" onclick="window.app.handlers.copyGantt()" class="px-5 py-2.5 text-blue-600 font-bold hover:bg-blue-50 rounded-lg mr-2"><i class="ph-bold ph-copy text-lg"></i> 複製</button>` : '';
+                const labelName = type === 'gantt' ? '排程任務' : '備忘錄';
+
                 window.modal.open(
-                    id ? `編輯${{todo:'待辦',event:'事件',feedback:'反饋',gantt:'排程'}[type]}` : `新增${{todo:'待辦',event:'事件',feedback:'反饋',gantt:'排程'}[type]}`,
-                    `<form id="edit-form">${renderer.form(fields, type)}${extraHtml}</form>`,
+                    id ? `編輯${labelName}` : `新增${labelName}`,
+                    `<form id="edit-form">${renderer.form(fields)}${extraHtml}</form>`,
                     `${id ? `<button type="button" onclick="window.app.handlers.del('${id}')" class="px-5 py-2.5 text-red-600 font-bold hover:bg-red-50 rounded-lg mr-auto"><i class="ph-bold ph-trash"></i> 刪除</button>` : ''}
                      ${copyBtn}<button onclick="window.modal.close()" class="px-6 py-3 text-slate-600 font-bold hover:bg-slate-100 rounded-lg">取消</button><button onclick="window.app.handlers.save('${id||''}', '${type}')" class="px-6 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700"><i class="ph-bold ph-floppy-disk"></i> 儲存</button>`
                 );
@@ -1095,7 +1234,6 @@
         };
 
         app.init();
-        document.body.setAttribute('data-print-tab', 'todo'); // 預設加入狀態
     </script>
 </body>
 </html>
