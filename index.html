@@ -19,11 +19,9 @@
             }
         }
     </script>
-    <!-- 動態注入列印頁面方向 (@page) -->
-    <style id="dynamic-print-page-style">
-        @page { size: A4 landscape; margin: 8mm; }
-    </style>
     <style>
+        @page { size: A4 portrait; margin: 10mm; }
+
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
@@ -33,7 +31,6 @@
             --name-width: 280px;
             --grid-cols: 720px;
             --timeline-width: 1200px;
-            --print-gantt-zoom: 1;
         }
 
         .gantt-container { overflow: auto; height: 100%; position: relative; background-color: #f8fafc; }
@@ -141,6 +138,7 @@
 
         #print-footer, #gantt-print-banner { display: none; }
 
+        /* ===== 原本直式列印設定（以左側文字表格為主，甘特圖被裁切遮蔽不影響） ===== */
         @media print {
             * {
                 -webkit-print-color-adjust: exact !important;
@@ -149,110 +147,98 @@
             .no-print { display: none !important; }
             .print-show { display: block !important; }
 
-            html, body {
-                height: auto !important;
-                overflow: visible !important;
-                background: white !important;
-                margin: 0 !important;
-                padding: 0 !important;
-            }
+            body { font-size: 13pt !important; background: white !important; padding-bottom: 52px !important; }
+            h1#page-title { font-size: 20pt !important; }
 
             body, main, #app-container, .view-section {
                 height: auto !important;
                 overflow: visible !important;
                 display: block !important;
                 position: static !important;
-                width: 100% !important;
-                max-width: none !important;
+                width: auto !important;
                 background: white !important;
             }
             .view-section.hidden { display: none !important; }
 
-            /* ===== 周計畫排程：單頁 A4 橫式自動縮放排版 ===== */
+            /* 周計畫排程直式列印標題 */
             body[data-print-tab="gantt"] #gantt-print-banner {
                 display: flex !important;
                 justify-content: space-between;
                 align-items: flex-end;
-                padding: 0 2px 8px 2px;
-                margin-bottom: 6px;
-                border-bottom: 2px solid #334155;
+                padding-bottom: 8px;
+                margin-bottom: 8px;
+                border-bottom: 2px solid #475569;
                 color: #0f172a;
             }
 
-            body[data-print-tab="gantt"] #view-gantt > div {
+            #view-gantt > div {
                 height: auto !important;
                 overflow: visible !important;
                 display: block !important;
                 border: none !important;
                 box-shadow: none !important;
-                border-radius: 0 !important;
             }
 
-            body[data-print-tab="gantt"] .gantt-container {
+            .gantt-container {
                 overflow: visible !important;
                 height: auto !important;
                 display: block !important;
                 background: white !important;
             }
 
-            body[data-print-tab="gantt"] .gantt-grid-layout {
+            /* 維持自然網格排版，左側文字欄位維持正常清晰字級，右側甘特圖超出直式頁面邊界自然裁切 */
+            .gantt-grid-layout {
                 display: grid !important;
-                width: calc(var(--grid-cols) + var(--timeline-width)) !important;
-                min-width: calc(var(--grid-cols) + var(--timeline-width)) !important;
-                zoom: var(--print-gantt-zoom, 0.56);
-                border-top: 1px solid #64748b !important;
-                border-left: 1px solid #64748b !important;
+                min-width: 0 !important;
             }
 
-            body[data-print-tab="gantt"] .gantt-row,
-            body[data-print-tab="gantt"] .gantt-timeline-row {
+            .gantt-row, .gantt-timeline-row {
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
             }
 
             .gantt-bar { box-shadow: none !important; }
-            .gantt-row.is-parent-row { background-color: #e2e8f0 !important; }
+            .gantt-row.is-parent-row { background-color: #cbd5e1 !important; }
             
+            /* 細緻邊框與適度放大的清晰文字字體 */
             .gantt-row, .gantt-cell-border, .gantt-timeline-cell, .sticky-left, .sticky-header, .sticky-corner, .gantt-timeline-row {
                 border-color: #64748b !important;
-                border-width: 1px !important;
+                border-width: 0.5pt !important;
             }
             .gantt-timeline-cell {
-                border-right-color: #94a3b8 !important;
+                border-right-color: #64748b !important;
                 border-right-style: dashed !important;
+                border-right-width: 0.5pt !important;
             }
-            .gantt-row, .gantt-timeline-row {
-                border-bottom: 1px solid #64748b !important;
+            .gantt-row {
+                border-bottom: 0.5pt solid #64748b !important;
             }
-            .gantt-timeline-row {
-                border-right: 1px solid #64748b !important;
-            }
+
+            .sticky-corner div, .sticky-header div { font-size: 11pt !important; }
+            .gantt-row .text-sm, .gantt-row .text-xs, .gantt-row .text-base { font-size: 11pt !important; }
+            .gantt-row.is-parent-row .text-sm { font-size: 14pt !important; }
 
             .sticky-left, .sticky-header, .sticky-corner {
                 position: static !important;
                 box-shadow: none !important;
             }
-            .sticky-corner, .sticky-header {
-                background-color: #e2e8f0 !important;
-            }
 
             textarea::placeholder, input::placeholder { color: transparent !important; }
             input, textarea.inline-note-textarea { background-color: transparent !important; border: none !important; box-shadow: none !important; }
 
-            /* ===== 備忘錄分頁列印頁尾 ===== */
-            body:not([data-print-tab="gantt"]) { padding-bottom: 60px !important; }
-            body:not([data-print-tab="gantt"]) #print-footer { 
+            /* 直式列印專屬簽收頁尾 */
+            #print-footer { 
                 display: flex !important; 
                 justify-content: space-between;
                 align-items: flex-end;
                 position: fixed; 
                 bottom: 0; left: 0; right: 0; 
-                font-size: 13pt; 
+                font-size: 12pt; 
                 color: #0f172a; 
                 background: white; 
                 z-index: 1000; 
-                padding: 10px 24px; 
-                border-top: 2px solid #475569; 
+                padding: 10px 20px; 
+                border-top: 1.5pt solid #475569; 
             }
         }
     </style>
@@ -305,8 +291,8 @@
                 </h1>
             </div>
             <div class="flex gap-3 items-center">
-                <button onclick="window.app.printCurrentView()" class="flex items-center gap-1.5 bg-slate-100 text-slate-700 px-4 py-2 rounded-lg text-sm hover:bg-slate-200 transition-colors shadow-sm font-bold border border-slate-200" title="自動縮放為單頁 A4 橫式列印">
-                    <i class="ph-bold ph-printer text-lg"></i> 列印 (A4橫式)
+                <button onclick="window.print()" class="flex items-center gap-1.5 bg-slate-100 text-slate-700 px-4 py-2 rounded-lg text-sm hover:bg-slate-200 transition-colors shadow-sm font-bold border border-slate-200" title="直式列印當前頁面（以文字表格為主）">
+                    <i class="ph-bold ph-printer text-lg"></i> 列印
                 </button>
                 <div class="h-6 w-px bg-slate-200 mx-1"></div>
                 <div id="header-actions"></div>
@@ -321,14 +307,14 @@
                 </div>
             </div>
 
-            <!-- 周計畫排程列印專屬標題列 -->
+            <!-- 周計畫排程直式列印專屬標題列 -->
             <div id="gantt-print-banner" class="hidden">
                 <div class="flex items-center gap-3">
-                    <span class="text-xl font-bold tracking-wide">🏭 工廠周計畫排程表</span>
+                    <span class="text-lg font-bold tracking-wide">工廠周計畫排程表</span>
                     <span id="gantt-print-filter-badge" class="text-xs font-bold px-2 py-0.5 bg-slate-200 rounded text-slate-700"></span>
                 </div>
                 <div class="text-xs font-mono text-slate-600">
-                    列印時間：<span id="gantt-print-time"></span> ｜ 確認簽核：________________
+                    列印日期：<span id="gantt-print-date"></span>
                 </div>
             </div>
 
@@ -357,7 +343,7 @@
 
     <div id="print-footer" class="hidden">
         <div>表單列印時間：<span id="print-time-span"></span></div>
-        <div class="text-base font-bold" style="font-size:15pt;">簽名/簽收：______________________</div>
+        <div class="text-base font-bold" style="font-size:14pt;">簽名/簽收：______________________</div>
     </div>
 
     <script type="module">
@@ -713,49 +699,27 @@
         };
         window.modal = modal;
 
-        function preparePrintScale() {
+        // 監聽直式列印事件，即時填入列印時間與篩選標題
+        window.addEventListener('beforeprint', () => {
             const now = new Date();
             const timeString = now.toLocaleString('zh-TW', { 
                 year: 'numeric', month: '2-digit', day: '2-digit', 
-                hour: '2-digit', minute: '2-digit', hour12: false 
+                hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false 
             });
 
             const printSpan = document.getElementById('print-time-span');
             if (printSpan) printSpan.textContent = timeString;
 
-            const ganttTimeSpan = document.getElementById('gantt-print-time');
-            if (ganttTimeSpan) ganttTimeSpan.textContent = timeString;
+            const ganttDateSpan = document.getElementById('gantt-print-date');
+            if (ganttDateSpan) ganttDateSpan.textContent = utils.date(now);
 
-            const pageStyleEl = document.getElementById('dynamic-print-page-style');
-            const currentTab = window.app ? window.app.currentTab : 'gantt';
-
-            if (currentTab === 'gantt') {
-                if (pageStyleEl) pageStyleEl.textContent = '@page { size: A4 landscape; margin: 7mm; }';
-
-                const filterBadge = document.getElementById('gantt-print-filter-badge');
-                if (filterBadge && window.app) {
-                    const parts = [];
-                    parts.push(window.app.gantt.filterAssignee ? `負責人員：${window.app.gantt.filterAssignee}` : '全部人員總覽');
-                    if (window.app.gantt.onlyUrgent) parts.push('僅顯示延遲與3天內到期');
-                    filterBadge.textContent = parts.join(' ｜ ');
-                }
-
-                const gridEl = document.querySelector('#view-gantt .gantt-grid-layout');
-                if (gridEl) {
-                    const totalContentWidth = gridEl.scrollWidth || gridEl.offsetWidth || 1900;
-                    const a4LandscapePrintablePx = 1055;
-                    const computedZoom = Math.min(1, Math.max(0.35, Number((a4LandscapePrintablePx / totalContentWidth).toFixed(4))));
-                    document.documentElement.style.setProperty('--print-gantt-zoom', computedZoom.toString());
-                }
-            } else {
-                if (pageStyleEl) pageStyleEl.textContent = '@page { size: A4 portrait; margin: 12mm; }';
-                document.documentElement.style.setProperty('--print-gantt-zoom', '1');
+            const filterBadge = document.getElementById('gantt-print-filter-badge');
+            if (filterBadge && window.app) {
+                const parts = [];
+                parts.push(window.app.gantt.filterAssignee ? `負責人：${window.app.gantt.filterAssignee}` : '全部人員');
+                if (window.app.gantt.onlyUrgent) parts.push('僅延遲與3天內到期');
+                filterBadge.textContent = parts.join(' ｜ ');
             }
-        }
-
-        window.addEventListener('beforeprint', preparePrintScale);
-        window.addEventListener('afterprint', () => {
-            document.documentElement.style.setProperty('--print-gantt-zoom', '1');
         });
 
         const renderer = {
@@ -1759,12 +1723,6 @@
                 `;
 
                 window.modal.open('確認刪除父任務與子任務', bodyHtml, footerHtml);
-            },
-            printCurrentView() {
-                preparePrintScale();
-                requestAnimationFrame(() => {
-                    window.print();
-                });
             },
             openTemplateModal() {
                 const defaultDelivery = utils.addDays(utils.date(), 40);
