@@ -147,7 +147,7 @@
             .no-print { display: none !important; }
             .print-show { display: block !important; }
 
-            body { font-size: 13pt !important; background: white !important; padding-bottom: 52px !important; }
+            body { font-size: 13pt !important; background: white !important; padding-bottom: 36px !important; }
             h1#page-title { font-size: 20pt !important; }
 
             body, main, #app-container, .view-section {
@@ -226,19 +226,19 @@
             textarea::placeholder, input::placeholder { color: transparent !important; }
             input, textarea.inline-note-textarea { background-color: transparent !important; border: none !important; box-shadow: none !important; }
 
-            /* 直式列印專屬簽收頁尾 */
+            /* 直式列印專屬頁尾（僅顯示列印時間，無簽名簽收欄） */
             #print-footer { 
                 display: flex !important; 
-                justify-content: space-between;
-                align-items: flex-end;
+                justify-content: flex-end;
+                align-items: center;
                 position: fixed; 
                 bottom: 0; left: 0; right: 0; 
-                font-size: 12pt; 
-                color: #0f172a; 
+                font-size: 10pt; 
+                color: #475569; 
                 background: white; 
                 z-index: 1000; 
-                padding: 10px 20px; 
-                border-top: 1.5pt solid #475569; 
+                padding: 6px 20px; 
+                border-top: 1pt solid #cbd5e1; 
             }
         }
     </style>
@@ -343,7 +343,6 @@
 
     <div id="print-footer" class="hidden">
         <div>表單列印時間：<span id="print-time-span"></span></div>
-        <div class="text-base font-bold" style="font-size:14pt;">簽名/簽收：______________________</div>
     </div>
 
     <script type="module">
