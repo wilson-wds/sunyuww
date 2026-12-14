@@ -858,8 +858,7 @@
                         : '700 14px "Noto Sans TC", sans-serif';
                     const textPx = utils.measureTextWidth(t.name || '', font);
                     const indentPx = (t.level || 0) * 18;
-                    const alertBadgePx = (t.alert && t.alert.status !== 'normal' && !t.isSummary) ? 68 : 0;
-                    const arrowAndIconsPx = 28 + 26 + (t.suspended ? 22 : 0) + alertBadgePx;
+                    const arrowAndIconsPx = 28 + 26 + (t.suspended ? 22 : 0);
                     const noteReservePx = 88;
                     const totalRowNeeded = indentPx + arrowAndIconsPx + textPx + noteReservePx;
                     if (totalRowNeeded > maxNeededWidth) {
@@ -1163,18 +1162,10 @@
                     const rowAlertClass = t.isSummary
                         ? 'is-parent-row'
                         : (isOverdue ? 'row-overdue' : (isDueSoon ? 'row-due-soon' : ''));
-
-                    const alertBadgeHtml = (!t.isSummary && isOverdue)
-                        ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[11px] font-bold flex-shrink-0 inline-flex items-center gap-0.5 shadow-sm"><i class="ph-bold ph-warning-circle"></i>${t.alert.label}</span>`
-                        : ((!t.isSummary && isDueSoon)
-                            ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[11px] font-bold flex-shrink-0 inline-flex items-center gap-0.5 shadow-sm"><i class="ph-bold ph-clock-countdown"></i>${t.alert.label}</span>`
-                            : '');
                     
                     let barHTML = (!t.suspended && !isOutOfView) ? `
                         <div class="gantt-bar ${barColor} ${isHighlighted ? 'highlight-target-bar' : ''} group-hover:shadow-md" style="left:${left}px; width:${width - 6}px;" onmousedown="window.app.gantt.handleBarDragStart(event, '${t.id}', ${!!t.isSummary})">
                             ${!t.isSummary ? `<div class="h-full bg-white/20 absolute left-0 top-0 bottom-0" style="width:${t.progress}%"></div><span class="truncate px-2 relative drop-shadow-md text-xs">${t.progress}%</span>` : ''}
-                            ${isOverdue ? '<span class="absolute -right-1 -top-1 w-3.5 h-3.5 bg-rose-600 rounded-full border-2 border-white animate-ping"></span><span class="absolute -right-1 -top-1 w-3.5 h-3.5 bg-rose-600 rounded-full border-2 border-white"></span>' : ''}
-                            ${isDueSoon ? '<span class="absolute -right-1 -top-1 w-3 h-3 bg-amber-400 rounded-full border-2 border-white animate-pulse"></span>' : ''}
                             <div class="gantt-tooltip">
                                 <div class="font-bold text-indigo-200 mb-1 border-b border-indigo-500/30 pb-1 text-sm">${t.name}</div>
                                 <div class="gantt-info-row"><span class="gantt-info-label">開始:</span> <span>${t.start}</span></div>
@@ -1195,7 +1186,6 @@
                                 ${t.isSummary ? `<div onclick="window.app.gantt.toggleCollapse('${t.id}')" class="collapse-arrow mr-1 flex-shrink-0 ${this.collapsedRows.has(t.id)?'collapsed':''}"><i class="ph-bold ph-caret-down text-slate-500"></i></div>` : '<div class="w-6 flex-shrink-0"></div>'}
                                 <div class="truncate shrink-0 cursor-pointer hover:text-indigo-600 transition-colors py-2 flex items-center" style="max-width: 74%;" onclick="window.app.handlers.edit('gantt', '${t.id}')" title="${t.name}">
                                     <span class="${t.isSummary ? 'text-slate-900' : (isOverdue ? 'text-rose-900' : (isDueSoon ? 'text-amber-950' : 'text-slate-600'))} text-sm font-bold truncate">${t.name}</span>
-                                    ${alertBadgeHtml}
                                 </div>
                                 <textarea class="flex-1 w-0 min-w-[36px] mx-2 text-[13px] bg-transparent border border-transparent hover:bg-slate-100 hover:border-slate-200 focus:bg-white focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 rounded px-1.5 py-0.5 outline-none text-slate-600 placeholder:text-slate-300 transition-all z-20 inline-note-textarea print:hidden" placeholder="備註" onclick="event.stopPropagation();" onchange="window.app.handlers.updateNote('${t.id}', this.value)" onkeydown="if(event.key === 'Escape') this.blur();">${t.note || ''}</textarea>
                                 <div class="hidden print:block flex-1 w-0 min-w-[30px] mx-2 text-[12px] text-slate-700 py-1 whitespace-pre-wrap break-words">${t.note || ''}</div>
